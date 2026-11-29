@@ -1124,8 +1124,8 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       const hasPortrait = portraitTargetsRef.current !== null;
       const targetScatter = frameSettings.treeState === 'dispersed' && hasPortrait ? 1 : 0;
       // Cinematic pacing: ~2.15s opening (charge -> spiral supernova -> zero-G shimmer -> portrait sculpt),
-      // ~1.85s closing (ethereal dissolve -> bottom-to-top helical tree weave -> festive awakening glow!)
-      const morphDuration = targetScatter > scatterRef.current ? 2.15 : 1.85;
+      // ~1.95s closing (portrait shatter -> 360° festive expansion -> magnetic tree compaction!)
+      const morphDuration = targetScatter > scatterRef.current ? 2.15 : 1.95;
       const maxDelta = dt / morphDuration;
       const diffScatter = targetScatter - scatterRef.current;
       if (Math.abs(diffScatter) <= maxDelta) {
@@ -1367,20 +1367,42 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
             ctx.restore();
           }
         } else {
-          // CLOSING REUNION (Portrait -> Tree):
-          // Phase 1: Soft ethereal release halo as portrait lifts into festive spiral
-          // Phase 3: Warm golden-emerald Tree Awakening bloom & ripple as the helical tree locks together!
+          // CLOSING REUNION (Portrait -> 360° Festive Expansion -> Tree Compaction):
+          // Phase 1 (0.02 -> 0.48): Radiant expansion flash + crisp expanding shockwave ring as portrait bursts outward!
+          // Phase 2 (0.68 -> 0.995): Warm golden Tree Awakening bloom & ripple as the particles compact into the tree!
           const closeGlobal = 1 - portraitProgress;
 
-          if (supernovaSprite && closeGlobal > 0.03 && closeGlobal < 0.42) {
-            const relT = (closeGlobal - 0.03) / 0.39;
-            const relAlpha = Math.sin(relT * Math.PI) * 0.42;
-            const relR = minDim * (0.14 + 0.28 * relT);
-            if (relAlpha > 0.01) {
+          if (closeGlobal > 0.02 && closeGlobal < 0.48) {
+            const expT = (closeGlobal - 0.02) / 0.46;
+            const flashAlpha = Math.sin(Math.min(1, expT * 1.5) * Math.PI) * Math.pow(1 - expT, 1.35) * 0.62;
+            const flashR = minDim * (0.14 + 0.48 * (1 - Math.pow(1 - expT, 2.4)));
+            if (supernovaSprite && flashAlpha > 0.01) {
               ctx.save();
               ctx.globalCompositeOperation = 'lighter';
-              ctx.globalAlpha = relAlpha;
-              ctx.drawImage(supernovaSprite, centerX - relR, centerY - relR, relR * 2, relR * 2);
+              ctx.globalAlpha = flashAlpha;
+              ctx.drawImage(supernovaSprite, centerX - flashR, centerY - flashR, flashR * 2, flashR * 2);
+              ctx.restore();
+            }
+
+            // Crisp expanding pearlescent-gold expansion wave radiating outward from Chiara's portrait
+            const waveAlpha = Math.pow(1 - expT, 1.4) * Math.min(1, expT * 7) * 0.36;
+            const waveR = maxDim * (0.08 + 0.54 * (1 - Math.pow(1 - expT, 2.5)));
+            if (waveAlpha > 0.008) {
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              ctx.strokeStyle = `rgba(255, 224, 148, ${(waveAlpha * 0.85).toFixed(3)})`;
+              ctx.lineWidth = Math.max(1.0, 4.4 * (1 - expT * 0.75));
+              ctx.beginPath();
+              ctx.arc(centerX, centerY, waveR, 0, TAU);
+              ctx.stroke();
+
+              if (expT > 0.05) {
+                ctx.strokeStyle = `rgba(255, 255, 255, ${(waveAlpha * 0.55).toFixed(3)})`;
+                ctx.lineWidth = Math.max(0.8, 1.8 * (1 - expT * 0.7));
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, waveR * 0.74, 0, TAU);
+                ctx.stroke();
+              }
               ctx.restore();
             }
           }
@@ -1602,7 +1624,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       const goldBokehSprite = goldBokehSpriteRef.current || goldSparkSprite;
       const emeraldBokehSprite = emeraldBokehSpriteRef.current || emeraldSparkSprite;
 
-      const tempReturnFactor = isClosing ? Math.max(0, (portraitProgress - 0.32) / 0.68) : 1.0;
+      const tempReturnFactor = isClosing ? Math.max(0, (portraitProgress - 0.28) / 0.72) : 1.0;
 
       const isPurePortrait = portraitProgress >= 0.995;
       const isPureTree = portraitProgress <= 0.005;
@@ -1746,72 +1768,84 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
             cx = targetX;
             cy = targetY;
           } else if (isClosing) {
-            // === CHOREOGRAPHY 2: NATURAL STARDUST SHATTER -> DIRECT 3D CONE REUNION (NO OVAL!) ===
-            // Each particle releases organically right from its own spot on Chiara's face (turning gold/emerald/ruby),
-            // then streams directly along a smooth curved magnetic path straight into its exact 3D tree branch!
-            const scatterAng = pt.phase * 4.13 + pt.t * 17.3 + (idx % 11) * 0.57;
-            const scatterFrac = (pt.phase * 1.61803 + pt.t * 2.71828) % 1;
-            const releaseDist = minDim * (0.045 + 0.14 * Math.pow(scatterFrac, 0.8));
-            const releaseX = isBgCosmic ? targetX : targetX + Math.cos(scatterAng) * releaseDist;
-            const releaseY = isBgCosmic ? targetY : targetY + Math.sin(scatterAng) * releaseDist - releaseDist * 0.18;
+            // === CHOREOGRAPHY 2: 360° RADIAL COSMIC EXPANSION -> MAGNETIC TREE COMPACTION (NO OVAL!) ===
+            // Phase 1 (0.00 -> 0.42): Chiara's face expands dramatically outward in 360° into a glowing festive galaxy!
+            // Phase 2 (0.42 -> 1.00): All expanded gold/emerald/ruby particles surge inward and compact directly into the 3D tree!
+            const baseFaceAng = Math.atan2(targetY - centerY, targetX - centerX);
+            const organicAngJitter = ((pt.phase * 1.93 + idx * 0.271) % 1 - 0.5) * 0.72;
+            const expandAng = baseFaceAng + organicAngJitter;
+            const expandFrac = (pt.phase * 1.61803 + pt.t * 2.71828) % 1;
+            const expandDist = minDim * (
+              isHeroDiamond
+                ? 0.28 + 0.46 * Math.pow(expandFrac, 0.62)
+                : 0.18 + 0.48 * Math.pow(expandFrac, 0.68)
+            );
+            const spreadX = Math.min(1.38, w / Math.max(1, minDim));
+            const expandX = isBgCosmic ? targetX : targetX + Math.cos(expandAng) * expandDist * spreadX * 0.76;
+            const expandY = isBgCosmic ? targetY : targetY + Math.sin(expandAng) * expandDist * 0.76;
 
             if (isTemp) {
-              // Extra portrait-only stars scatter softly off the face and evaporate into golden fairy dust
-              const u = Math.min(1, localClose / 0.58);
-              const driftEase = 1 - Math.pow(1 - u, 2.2);
-              cx = targetX + (releaseX - targetX) * driftEase * 1.35;
-              cy = targetY + (releaseY - targetY) * driftEase * 1.35 - u * 26;
-              burstEnergy = Math.sin(u * Math.PI) * 0.85;
-            } else if (localClose < 0.24) {
-              // Phase 1: Natural organic shatter right off Chiara's portrait into free-floating Christmas stardust
-              const u = localClose / 0.24;
-              const lift = 1 - Math.pow(1 - u, 2.4);
-              cx = targetX + (releaseX - targetX) * lift;
-              cy = targetY + (releaseY - targetY) * lift;
-              burstEnergy = 0.22 + 0.58 * Math.sin(u * Math.PI * 0.65);
+              // Extra portrait-only stars join the exact same radial expansion and dissolve into sparkling golden fairy dust!
+              const u = Math.min(1, localClose / 0.68);
+              const expEase = 1 - Math.pow(1 - u, 2.8);
+              cx = targetX + (expandX - targetX) * expEase;
+              cy = targetY + (expandY - targetY) * expEase;
+              burstEnergy = Math.sin(u * Math.PI) * 0.92;
+            } else if (localClose < 0.42) {
+              // Phase 1: Lush 360° Radial Expansion outward from Chiara's portrait -> brief starry suspension!
+              const u = localClose / 0.42;
+              const expEase = 1 - Math.pow(1 - u, 3.3);
+              cx = targetX + (expandX - targetX) * expEase;
+              cy = targetY + (expandY - targetY) * expEase;
 
-              if (idx % 5 === 0 && u > 0.15) {
-                const tail = (1 - u * 0.5) * 0.22;
-                goldComets.push(
-                  cx,
-                  cy,
-                  cx - (releaseX - targetX) * tail,
-                  cy - (releaseY - targetY) * tail
-                );
+              const outSpeed = Math.pow(1 - u, 2.0);
+              burstEnergy = 0.25 + 0.75 * Math.sin(Math.PI * Math.min(1, u * 1.12));
+
+              // Luminous outward expansion trails (champagne gold + festive emerald streaks!)
+              if (outSpeed > 0.12 && idx % 3 === 0) {
+                const prevU = Math.max(0, u - 0.075 * outSpeed);
+                const prevEase = 1 - Math.pow(1 - prevU, 3.3);
+                const px = targetX + (expandX - targetX) * prevEase;
+                const py = targetY + (expandY - targetY) * prevEase;
+                if (idx % 6 === 0) {
+                  emeraldComets.push(cx, cy, px, py);
+                } else {
+                  goldComets.push(cx, cy, px, py);
+                }
               }
             } else {
-              // Phase 2: Direct Magnetic Stream straight into the 3D triangular tree cone (bottom-to-top wave!)
-              const u = (localClose - 0.24) / 0.76;
+              // Phase 2: Dynamic Magnetic Compaction straight into the 3D conical Christmas tree (bottom-to-top!)
+              const u = (localClose - 0.42) / 0.58;
               const env = Math.sin(Math.PI * u);
-              const vx = treeX - releaseX;
-              const vy = treeY - releaseY;
-              // Gentle organic per-particle arc (localized to each particle's travel vector -> NEVER forms an oval!)
+              const vx = treeX - expandX;
+              const vy = treeY - expandY;
+              // Gentle organic per-particle arc (localized to travel vector -> crisp triangular cone, zero oval!)
               const arcSide = idx % 2 === 0 ? 1 : -1;
-              const arcScale = (0.12 + 0.10 * ((pt.phase * 1.31) % 1)) * arcSide;
+              const arcScale = (0.11 + 0.08 * ((pt.phase * 1.31) % 1)) * arcSide;
 
-              const evalReunionPos = (tU: number) => {
+              const evalCompactPos = (tU: number) => {
                 const tEase = tU * tU * tU * (tU * (tU * 6 - 15) + 10);
                 const tArc = Math.sin(Math.PI * tU) * arcScale;
                 return [
-                  releaseX + vx * tEase - vy * tArc,
-                  releaseY + vy * tEase + vx * tArc,
+                  expandX + vx * tEase - vy * tArc,
+                  expandY + vy * tEase + vx * tArc,
                 ] as const;
               };
 
-              const [rx, ry] = evalReunionPos(u);
+              const [rx, ry] = evalCompactPos(u);
               cx = rx;
               cy = ry;
-              burstEnergy = 0.18 + 0.78 * env;
+              burstEnergy = 0.20 + 0.80 * env;
 
-              // Crisp bottom-to-top lock-in sparkle right as this particle snaps onto its pine bough!
-              if (localClose > 0.80 && localClose < 0.985) {
-                lockInSparkle = Math.sin(((localClose - 0.80) / 0.185) * Math.PI);
+              // Crisp bottom-to-top lock-in sparkle right as each particle snaps onto its pine branch!
+              if (localClose > 0.82 && localClose < 0.99) {
+                lockInSparkle = Math.sin(((localClose - 0.82) / 0.17) * Math.PI);
               }
 
-              // Flowing curved golden & emerald trails following each particle straight into the tree!
+              // Luminous inward compaction trails (champagne gold + emerald festive ribbons!)
               if (env > 0.14 && idx % 3 === 0) {
-                const prevU = Math.max(0, u - 0.055 * (0.45 + 0.55 * env));
-                const [px, py] = evalReunionPos(prevU);
+                const prevU = Math.max(0, u - 0.058 * (0.45 + 0.55 * env));
+                const [px, py] = evalCompactPos(prevU);
                 if (idx % 6 === 0) {
                   emeraldComets.push(cx, cy, px, py);
                 } else {
