@@ -19,6 +19,8 @@ import {
   makeGoldenDiamondSprite,
   makeBokehEmberSprite,
   makeSunburstRaysSprite,
+  makeSnowflakeSprite,
+  makeCrystalSnowflakeSprite,
 } from '../engine/sprites';
 import { createProjector } from '../engine/projection';
 import { processPortraitImage } from '../engine/portraitProcessor';
@@ -34,6 +36,21 @@ interface StarParticle3D {
   size: number;
   phase: number;
   kind: 'core' | 'rim' | 'ridge' | 'halo';
+}
+
+interface Snowflake {
+  x: number;
+  y: number;
+  size: number;
+  speedY: number;
+  driftAmp: number;
+  driftFreq: number;
+  phase: number;
+  alpha: number;
+  rot: number;
+  rotSpeed: number;
+  layer: 'far' | 'mid' | 'near';
+  isCrystal: boolean;
 }
 
 // Pure 3D volumetric stardust star (~165 golden-white particles) crowning the tree apex
@@ -681,6 +698,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
   const orbitPointsRef = useRef<OrbitPoint[]>([]);
   const sparklesRef = useRef<Sparkle[]>([]);
   const petalsRef = useRef<Petal[]>([]);
+  const snowflakesRef = useRef<Snowflake[]>([]);
   const meteorsRef = useRef<Meteor[]>([]);
   const burstsRef = useRef<BurstParticle[]>([]);
   const spritesRef = useRef<HTMLCanvasElement[]>([]);
@@ -693,6 +711,8 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
   const goldBokehSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const emeraldBokehSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const starburstRaysSpriteRef = useRef<HTMLCanvasElement | null>(null);
+  const snowSpriteRef = useRef<HTMLCanvasElement | null>(null);
+  const crystalSnowSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const supernovaSpriteRef = useRef<HTMLCanvasElement | null>(null);
 
   // Time & Intro tracking
@@ -845,6 +865,51 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       });
     }
     meteorsRef.current = met;
+
+    // 6. Multi-Depth Winter Snowfall (far tiny flakes, mid drifting flakes + 6-point crystals, near dreamy bokeh!)
+    const flakes: Snowflake[] = [];
+    const totalFlakes = 82;
+    for (let f = 0; f < totalFlakes; f++) {
+      const layer: Snowflake['layer'] = f < 38 ? 'far' : f < 70 ? 'mid' : 'near';
+      const isCrystal = layer === 'mid' && f % 3 === 0;
+      flakes.push({
+        x: rand(w),
+        y: rand(h),
+        size:
+          layer === 'far'
+            ? rand(5.2, 2.8)
+            : layer === 'mid'
+              ? isCrystal
+                ? rand(12.5, 8.2)
+                : rand(9.0, 5.6)
+              : rand(21, 13.5),
+        speedY:
+          layer === 'far'
+            ? rand(32, 17)
+            : layer === 'mid'
+              ? rand(54, 34)
+              : rand(82, 54),
+        driftAmp:
+          layer === 'far'
+            ? rand(14, 6)
+            : layer === 'mid'
+              ? rand(26, 12)
+              : rand(36, 18),
+        driftFreq: rand(1.15, 0.45),
+        phase: rand(TAU),
+        alpha:
+          layer === 'far'
+            ? rand(0.54, 0.26)
+            : layer === 'mid'
+              ? rand(0.80, 0.48)
+              : rand(0.32, 0.16),
+        rot: rand(TAU),
+        rotSpeed: (Math.random() < 0.5 ? -1 : 1) * rand(0.75, 0.22),
+        layer,
+        isCrystal,
+      });
+    }
+    snowflakesRef.current = flakes;
   }, []);
 
   // Handle Resize
@@ -893,6 +958,12 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
     emeraldBokehSpriteRef.current = makeBokehEmberSprite([62, 224, 146], 64);
     if (!starburstRaysSpriteRef.current) {
       starburstRaysSpriteRef.current = makeSunburstRaysSprite(256);
+    }
+    if (!snowSpriteRef.current) {
+      snowSpriteRef.current = makeSnowflakeSprite(32);
+    }
+    if (!crystalSnowSpriteRef.current) {
+      crystalSnowSpriteRef.current = makeCrystalSnowflakeSprite(48);
     }
     if (!supernovaSpriteRef.current) {
       const sCv = document.createElement('canvas');
@@ -2313,27 +2384,65 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         }
       }
 
-      // 7. Falling Petals
-      if (frameSettings.showPetals && scatter < 0.2) {
-        ctx.globalCompositeOperation = 'source-over';
-        const petals = petalsRef.current;
-        for (let i = 0; i < petals.length; i++) {
-          const p = petals[i];
-          p.y += p.sp * dt * 60;
-          p.x += Math.sin(p.sw + p.y * 0.01) * 0.5;
-          p.rot += p.rs;
-          if (p.y > h + 10) {
-            p.y = -10;
-            p.x = rand(w);
-          }
+      // 7. Poetic Multi-Depth Christmas Snowfall (soft puffs + 6-point winter crystals + foreground snow bokeh!)
+      if (frameSettings.showPetals) {
+        const snowSprite = snowSpriteRef.current;
+        const crystalSprite = crystalSnowSpriteRef.current;
+        const flakes = snowflakesRef.current;
+        if (snowSprite && flakes.length > 0) {
           ctx.save();
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.rot);
-          ctx.globalAlpha = 0.55 * portraitClarity;
-          ctx.fillStyle = frameTheme.petalColor;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, p.r, p.r * 0.55, 0, 0, TAU);
-          ctx.fill();
+          ctx.globalCompositeOperation = 'screen';
+          // Gentle collective winter breeze swaying softly over time
+          const breezeX = Math.sin(time * 0.35) * 14 + Math.sin(time * 0.17) * 8;
+          const faceMaskRx = Math.max(120, portraitWidth * 0.44);
+          const faceMaskRy = Math.max(140, portraitHeight * 0.46);
+          const faceCenterX = portraitLeft + portraitWidth * 0.5;
+          const faceCenterY = portraitTop + portraitHeight * 0.44;
+
+          for (let i = 0; i < flakes.length; i++) {
+            const f = flakes[i];
+            f.y += f.speedY * dt;
+            f.x += (breezeX * (f.layer === 'far' ? 0.45 : f.layer === 'mid' ? 0.85 : 1.15) +
+              Math.sin(time * f.driftFreq + f.phase) * f.driftAmp) * dt;
+            if (f.isCrystal) {
+              f.rot += f.rotSpeed * dt;
+            }
+
+            // Seamless wrap around viewport edges
+            if (f.y > h + f.size) {
+              f.y = -f.size;
+              f.x = rand(w);
+            }
+            if (f.x < -f.size * 2) f.x = w + f.size;
+            else if (f.x > w + f.size * 2) f.x = -f.size;
+
+            // When Chiara's portrait is open, keep snow softly falling along the night sky edges
+            // while gently parting away from her central face so her portrait stays 100% unobstructed!
+            let portraitFade = 1;
+            if (portraitProgress > 0.08) {
+              const nx = (f.x - faceCenterX) / faceMaskRx;
+              const ny = (f.y - faceCenterY) / faceMaskRy;
+              const d = Math.hypot(nx, ny);
+              const edgeMask = Math.max(0, Math.min(1, (d - 0.72) / 0.52));
+              const softPortraitScale = 0.62 * edgeMask;
+              portraitFade = 1 * (1 - portraitProgress) + softPortraitScale * portraitProgress;
+            }
+
+            const shimmer = 0.82 + 0.18 * Math.sin(time * 2.1 + f.phase * 1.7);
+            const alpha = f.alpha * shimmer * portraitFade;
+            if (alpha <= 0.01) continue;
+
+            ctx.globalAlpha = alpha;
+            if (f.isCrystal && crystalSprite) {
+              ctx.save();
+              ctx.translate(f.x, f.y);
+              ctx.rotate(f.rot);
+              ctx.drawImage(crystalSprite, -f.size / 2, -f.size / 2, f.size, f.size);
+              ctx.restore();
+            } else {
+              ctx.drawImage(snowSprite, f.x - f.size / 2, f.y - f.size / 2, f.size, f.size);
+            }
+          }
           ctx.restore();
         }
       }

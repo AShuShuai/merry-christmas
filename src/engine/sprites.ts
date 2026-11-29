@@ -193,6 +193,78 @@ export function makeSunburstRaysSprite(size: number = 256): HTMLCanvasElement {
   return cv;
 }
 
+export function makeSnowflakeSprite(size: number = 32): HTMLCanvasElement {
+  const cv = document.createElement('canvas');
+  cv.width = size;
+  cv.height = size;
+  const g = cv.getContext('2d');
+  if (!g) return cv;
+
+  const half = size / 2;
+  const grad = g.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.32, 'rgba(248,252,255,0.92)');
+  grad.addColorStop(0.62, 'rgba(225,240,255,0.36)');
+  grad.addColorStop(1, 'rgba(210,232,255,0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(half, half, half, 0, Math.PI * 2);
+  g.fill();
+  return cv;
+}
+
+export function makeCrystalSnowflakeSprite(size: number = 48): HTMLCanvasElement {
+  const cv = document.createElement('canvas');
+  cv.width = size;
+  cv.height = size;
+  const g = cv.getContext('2d');
+  if (!g) return cv;
+
+  const half = size / 2;
+  // Soft inner glow
+  const glow = g.createRadialGradient(half, half, 0, half, half, half * 0.52);
+  glow.addColorStop(0, 'rgba(255,255,255,0.95)');
+  glow.addColorStop(0.45, 'rgba(235,246,255,0.35)');
+  glow.addColorStop(1, 'rgba(220,238,255,0)');
+  g.fillStyle = glow;
+  g.beginPath();
+  g.arc(half, half, half * 0.52, 0, Math.PI * 2);
+  g.fill();
+
+  // 6 delicate crystalline branches with fine side barbs
+  g.save();
+  g.translate(half, half);
+  g.strokeStyle = 'rgba(255,255,255,0.92)';
+  g.lineCap = 'round';
+  const armLen = half * 0.78;
+  for (let i = 0; i < 6; i++) {
+    g.save();
+    g.rotate((i * Math.PI) / 3);
+    g.lineWidth = Math.max(1.1, size * 0.036);
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(0, -armLen);
+    g.stroke();
+
+    // Two pairs of delicate feathered barbs
+    g.lineWidth = Math.max(0.85, size * 0.024);
+    const drawBarb = (yPos: number, bLen: number) => {
+      g.beginPath();
+      g.moveTo(0, -yPos);
+      g.lineTo(-bLen * 0.72, -yPos - bLen * 0.7);
+      g.moveTo(0, -yPos);
+      g.lineTo(bLen * 0.72, -yPos - bLen * 0.7);
+      g.stroke();
+    };
+    drawBarb(armLen * 0.42, armLen * 0.28);
+    drawBarb(armLen * 0.70, armLen * 0.20);
+    g.restore();
+  }
+  g.restore();
+
+  return cv;
+}
+
 export function generateSprites(palette: ColorRGB[]): HTMLCanvasElement[] {
   return palette.map((color) => makeSprite(color));
 }
