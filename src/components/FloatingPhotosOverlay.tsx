@@ -84,6 +84,17 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   const prevOpenPhotoIdRef = useRef<string | undefined>(undefined);
   const landedPhotoRef = useRef<{ id: string; landedAt: number } | null>(null);
   const nearCardForSlowdownRef = useRef<boolean>(false);
+  const lastHoveredCardRef = useRef<{
+    photo: MemoryPhoto;
+    screenX: number;
+    screenY: number;
+    z: number;
+    scale: number;
+    tilt: number;
+    yaw3d: number;
+    variantIndex: number;
+    seenAt: number;
+  } | null>(null);
   const photoCardElementsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const photoOrbitMetaRef = useRef<Map<string, OrbitMeta>>(new Map());
   const photoIdsRef = useRef('');
@@ -313,13 +324,13 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       // Generous proximity halo starts slowing the card as your pinch-ready hand approaches!
       const isNearForSlowdown =
         isInteractive &&
-        dxCursor <= cardWidth * 1.42 &&
-        dyCursor <= cardWidth * 1.38 + 26;
-      // Crisp hover target highlights the exact card that will open on actual pinch contact!
+        dxCursor <= Math.max(cardWidth * 1.48, 96) &&
+        dyCursor <= Math.max(cardWidth * 1.42 + 26, 102);
+      // Generous magnetic hover target so sleek miniature packets/Polaroids are effortless to grab!
       const isUnderCursor =
         isInteractive &&
-        dxCursor <= cardWidth * 1.12 &&
-        dyCursor <= cardWidth * 1.10 + 22;
+        dxCursor <= Math.max(cardWidth * 1.22, 78) &&
+        dyCursor <= Math.max(cardWidth * 1.20 + 24, 86);
 
       const proj = { x: screenX, y: screenY, z: nz * 6, scale };
       return {
@@ -351,6 +362,22 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       .sort((a, b) => b.nz - a.nz || a.cursorDist - b.cursorDist)[0] ?? null;
   const photoUnderCursor = photoUnderCursorCard?.photo ?? null;
   nearCardForSlowdownRef.current = projectedCards.some((card) => card.isNearForSlowdown);
+
+  // Magnetic sticky lock: remember the last hovered card for 260ms so a slight downward hand jerk
+  // at the exact instant of snapping your fingers NEVER drops the target!
+  if (photoUnderCursorCard && photosReady && !isPhotoOpen) {
+    lastHoveredCardRef.current = {
+      photo: photoUnderCursorCard.photo,
+      screenX: photoUnderCursorCard.screenX,
+      screenY: photoUnderCursorCard.screenY,
+      z: photoUnderCursorCard.proj.z,
+      scale: photoUnderCursorCard.scale,
+      tilt: photoUnderCursorCard.tilt,
+      yaw3d: photoUnderCursorCard.yaw3d,
+      variantIndex: photoUnderCursorCard.variantIndex,
+      seenAt: now,
+    };
+  }
 
   const selectedCard = projectedCards.find((card) => card.photo.id === selectedPhotoId);
 
@@ -424,7 +451,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
         Math.max(0.035, pinchOpenDistanceRef.current * 0.07));
 
     const nowMs = performance.now();
-    const cooldownElapsed = nowMs - lastPinchTriggerAtRef.current >= 420;
+    const cooldownElapsed = nowMs - lastPinchTriggerAtRef.current >= 340;
 
     if (closedWithMotion && cooldownElapsed) {
       if (isPhotoOpen) {
@@ -434,25 +461,42 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
         onRequestClosePhoto();
         return;
       }
-      if (!photosReady) return;
-      if (!photoUnderCursor || !photoUnderCursorCard || width <= 0 || height <= 0 || photos.length === 0) return;
+      if (!photosReady || width <= 0 || height <= 0 || photos.length === 0) return;
+
+      // Use currently hovered card, or fall back to the card hovered within the last 260ms
+      // so a slight downward hand jerk on the exact pinch frame NEVER drops the selection!
+      const sticky =
+        lastHoveredCardRef.current && nowMs - lastHoveredCardRef.current.seenAt <= 260
+          ? lastHoveredCardRef.current
+          : null;
+      const targetPhoto = photoUnderCursor ?? sticky?.photo ?? null;
+      if (!targetPhoto) return;
+
+      const targetX = photoUnderCursorCard?.screenX ?? sticky!.screenX;
+      const targetY = photoUnderCursorCard?.screenY ?? sticky!.screenY;
+      const targetZ = photoUnderCursorCard?.proj.z ?? sticky!.z;
+      const targetScale = photoUnderCursorCard?.scale ?? sticky!.scale;
+      const targetTilt = photoUnderCursorCard?.tilt ?? sticky!.tilt;
+      const targetYaw = photoUnderCursorCard?.yaw3d ?? sticky!.yaw3d;
+      const targetVariant = photoUnderCursorCard?.variantIndex ?? sticky!.variantIndex;
 
       pinchOpenDistanceRef.current = null;
+      lastHoveredCardRef.current = null;
       lastPinchTriggerAtRef.current = nowMs;
       chimeAudio.playChime(1046.5, 0.15);
       onSelectPhoto(
-        photoUnderCursor,
+        targetPhoto,
         getPhotoOrigin(
-          photoCardElementsRef.current.get(photoUnderCursor.id),
-          photoUnderCursorCard.screenX,
-          photoUnderCursorCard.screenY,
-          photoUnderCursorCard.proj.z,
-          photoUnderCursorCard.scale,
-          photoUnderCursorCard.tilt,
-          photoUnderCursorCard.yaw3d,
-          cardVisualBaseW * photoUnderCursorCard.scale
+          photoCardElementsRef.current.get(targetPhoto.id),
+          targetX,
+          targetY,
+          targetZ,
+          targetScale,
+          targetTilt,
+          targetYaw,
+          cardVisualBaseW * targetScale
         ),
-        photoUnderCursorCard.variantIndex
+        targetVariant
       );
     }
   }, [

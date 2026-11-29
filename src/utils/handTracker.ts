@@ -10,8 +10,8 @@ function landmarkDistance(a: HandLandmark, b: HandLandmark): number {
   return Math.hypot(a.x - b.x, a.y - b.y, (a.z ?? 0) - (b.z ?? 0));
 }
 
-function landmarkDistance2D(a: HandLandmark, b: HandLandmark): number {
-  return Math.hypot(a.x - b.x, a.y - b.y);
+function landmarkDistance2D(a: HandLandmark, b: HandLandmark, aspect: number = 1): number {
+  return Math.hypot((a.x - b.x) * aspect, a.y - b.y);
 }
 
 function clamp01(value: number): number {
@@ -320,23 +320,62 @@ class HandTrackerEngine {
     const ringTip = landmarks[16];
     const pinkyTip = landmarks[20];
 
+    // True isotropic aspect ratio from webcam stream (prevents 4:3 width/height distortion in pinch distance!)
+    const videoAspect =
+      this.videoEl.videoWidth > 0 && this.videoEl.videoHeight > 0
+        ? this.videoEl.videoWidth / this.videoEl.videoHeight
+        : 4 / 3;
+
+    // Reliable aspect-corrected 2D fingertip-pad distance normalized by 2D palm scale!
+    // Checks both tip-to-tip AND thumb-to-upper-index-pad so natural angled pinches ALWAYS register cleanly!
+    const palmLength2D = Math.max(
+      landmarkDistance2D(wrist, landmarks[9], videoAspect),
+      landmarkDistance2D(landmarks[5], landmarks[17], videoAspect) * 1.15,
+      0.001
+    );
+    const indexPad = {
+      x: indexTip.x * 0.68 + landmarks[7].x * 0.32,
+      y: indexTip.y * 0.68 + landmarks[7].y * 0.32,
+    };
+    const rawTipDist = Math.min(
+      landmarkDistance2D(thumb, indexTip, videoAspect),
+      landmarkDistance2D(thumb, indexPad, videoAspect) * 1.04
+    );
+    const rawNormalizedPinchDistance = rawTipDist / palmLength2D;
+
+    // Responsive smoothing (0.82 weight to latest frame so quick natural pinches register on frame 1!)
+    this.smoothedPinchDistance = this.smoothedPinchDistance === null
+      ? rawNormalizedPinchDistance
+      : this.smoothedPinchDistance +
+        (rawNormalizedPinchDistance - this.smoothedPinchDistance) * 0.82;
+    const normalizedPinchDistance = this.smoothedPinchDistance;
+
+    const nowMs = performance.now();
+    // Track recent peak separation (~480ms window) so snapping shut from pinch-ready is unmistakably recognized!
+    if (normalizedPinchDistance >= this.pinchPeakDistance || nowMs - this.pinchPeakTime > 480) {
+      this.pinchPeakDistance = normalizedPinchDistance;
+      this.pinchPeakTime = nowMs;
+    }
+    const closingDrop = this.pinchPeakDistance - normalizedPinchDistance;
+
     // High-DPI Ergonomic Active-Zone Mapping:
-    // Maps compact central webcam box [0.21..0.79] x [0.18..0.82] onto full [0..1] screen (+22% higher DPI!)
-    // Anchored strongly to index fingertip (72% index + 28% thumb) so snapping thumb shut doesn't yank cursor off-card!
-    const rawMirrorX = 1 - (indexTip.x * 0.72 + thumb.x * 0.28);
-    const rawMirrorY = indexTip.y * 0.72 + thumb.y * 0.28;
+    // Balanced 52/48 index-thumb midpoint cancels out index-down + thumb-up vertical dip during a pinch snap!
+    const rawMirrorX = 1 - (indexTip.x * 0.52 + thumb.x * 0.48);
+    const rawMirrorY = indexTip.y * 0.52 + thumb.y * 0.48;
     const rawCursorX = clamp01((rawMirrorX - 0.21) / 0.58);
     const rawCursorY = clamp01((rawMirrorY - 0.18) / 0.64);
 
-    // One-Euro Style Velocity-Adaptive Filter:
-    // - Slow / aiming: low alpha (~0.24) eliminates micro-jitter for surgical pinch accuracy
-    // - Fast sweep: high alpha (~0.88) gives instant, zero-lag high-DPI tracking!
+    // One-Euro Style Velocity-Adaptive Filter + Anti-Snap-Tremor Stabilization:
+    // Slightly steadies the cursor during the exact 80ms pinch snap so fingers closing never yank cursor off the gift!
     if (this.smoothCursorX === null || this.smoothCursorY === null) {
       this.smoothCursorX = rawCursorX;
       this.smoothCursorY = rawCursorY;
     } else {
       const moveSpeed = Math.hypot(rawCursorX - this.smoothCursorX, rawCursorY - this.smoothCursorY);
-      const adaptiveAlpha = Math.max(0.24, Math.min(0.88, 0.24 + moveSpeed * 11.5));
+      let adaptiveAlpha = Math.max(0.24, Math.min(0.88, 0.24 + moveSpeed * 11.5));
+      if (closingDrop > 0.06 && normalizedPinchDistance < 0.48 && moveSpeed < 0.08) {
+        adaptiveAlpha *= 0.45;
+      }
       this.smoothCursorX += (rawCursorX - this.smoothCursorX) * adaptiveAlpha;
       this.smoothCursorY += (rawCursorY - this.smoothCursorY) * adaptiveAlpha;
     }
@@ -366,28 +405,6 @@ class HandTrackerEngine {
     this.lastHandX = currentHandX;
     this.lastHandY = currentHandY;
 
-    // Use reliable 2D fingertip distance normalized by 2D palm scale (avoids noisy MediaPipe Z depth error!)
-    const palmLength2D = Math.max(
-      landmarkDistance2D(wrist, landmarks[9]),
-      landmarkDistance2D(landmarks[5], landmarks[17]) * 1.15,
-      0.001
-    );
-    const rawNormalizedPinchDistance = landmarkDistance2D(thumb, indexTip) / palmLength2D;
-    // Responsive smoothing (0.80 weight to latest frame so quick natural pinches register immediately!)
-    this.smoothedPinchDistance = this.smoothedPinchDistance === null
-      ? rawNormalizedPinchDistance
-      : this.smoothedPinchDistance +
-        (rawNormalizedPinchDistance - this.smoothedPinchDistance) * 0.80;
-    const normalizedPinchDistance = this.smoothedPinchDistance;
-
-    const nowMs = performance.now();
-    // Track recent peak separation (~360ms window) to distinguish a crisp intentional pinch snap from resting ready-pose!
-    if (normalizedPinchDistance >= this.pinchPeakDistance || nowMs - this.pinchPeakTime > 360) {
-      this.pinchPeakDistance = normalizedPinchDistance;
-      this.pinchPeakTime = nowMs;
-    }
-    const closingDrop = this.pinchPeakDistance - normalizedPinchDistance;
-
     const extensions = [
       fingerExtension(wrist, landmarks[5], landmarks[6], indexTip),
       fingerExtension(wrist, landmarks[9], landmarks[10], middleTip),
@@ -395,7 +412,7 @@ class HandTrackerEngine {
       fingerExtension(wrist, landmarks[17], landmarks[18], pinkyTip),
     ];
     const otherFingersAverage = (extensions[1] + extensions[2] + extensions[3]) / 3;
-    const indexReach = landmarkDistance2D(indexTip, wrist) / palmLength2D;
+    const indexReach = landmarkDistance2D(indexTip, wrist, videoAspect) / palmLength2D;
 
     // A REAL tight fist has ALL 4 fingers tightly curled into the palm (index tip tucked close to knuckles/palm)
     const tightFist =
@@ -403,17 +420,17 @@ class HandTrackerEngine {
       otherFingersAverage < 0.22 &&
       indexReach < 1.18;
 
-    // STAGE 3: ACTUAL PINCH ACTION (thumb & index fingertips physically meeting / snapping shut!)
-    // - Direct contact (< 0.265): immediate 1-frame trigger
-    // - Rapid intentional snap from pinch-ready (< 0.315 with drop >= 0.085): immediate 1-frame trigger
-    // - Gentle contact (< 0.295): 2-frame confirm
-    // Holding a pinch-ready C-shape (~0.33..0.72) NEVER triggers an accidental pinch!
-    const isDirectPinchContact = normalizedPinchDistance < 0.265 && !tightFist;
+    // STAGE 3: ACTUAL PINCH ACTION (reliable across webcam angles & lighting, while keeping pinch-ready distinct!)
+    // - Direct contact (< 0.34): immediate 1-frame trigger when fingertips touch!
+    // - Intentional closing snap (< 0.41 with drop >= 0.11 from recent pinch-ready pose): immediate 1-frame trigger!
+    // - Gentle steady contact (< 0.37): 2-frame confirm!
+    // Holding still in pinch-ready C-shape (~0.40..0.76, closingDrop ~0) NEVER false-triggers!
+    const isDirectPinchContact = normalizedPinchDistance < 0.34 && !tightFist;
     const isSnapPinchContact =
-      normalizedPinchDistance < 0.315 &&
+      normalizedPinchDistance < 0.41 &&
       !tightFist &&
-      closingDrop >= 0.085;
-    const pinchContactCandidate = normalizedPinchDistance < 0.295 && !tightFist;
+      closingDrop >= 0.11;
+    const pinchContactCandidate = normalizedPinchDistance < 0.37 && !tightFist;
     const isFist = tightFist && !isDirectPinchContact;
 
     if (isFist) {
@@ -422,11 +439,11 @@ class HandTrackerEngine {
       this.pinchStartFrames = 0;
     } else if (this.isPinching) {
       if (pinchContactCandidate) this.pinchLastStrictTime = nowMs;
-      // Crisp release back into pinch_ready as soon as fingertips open past 0.355!
+      // Crisp immediate release back into pinch_ready as soon as fingertips separate past 0.43!
       const remainsPinched =
-        normalizedPinchDistance < 0.355 &&
+        normalizedPinchDistance < 0.43 &&
         !tightFist &&
-        nowMs - this.pinchLastStrictTime <= 160;
+        nowMs - this.pinchLastStrictTime <= 150;
       if (!remainsPinched) {
         this.isPinching = false;
         this.pinchLastStrictTime = 0;
@@ -444,12 +461,12 @@ class HandTrackerEngine {
     const isPinching = this.isPinching;
 
     // STAGE 2: PINCH-READY POSE ("mano a forma di pizzico" — thumb & index poised toward each other, NOT touching yet!)
-    // Clearly separated from wide open palm (fingers straight & thumb-index >= 0.68) AND from actual pinch contact (< 0.295)
+    // Clearly separated from wide open palm (fingers straight & thumb-index >= 0.74) AND from actual pinch contact (< 0.37)
     const isPinchReady =
       !isFist &&
       !isPinching &&
-      (normalizedPinchDistance < 0.66 ||
-        (normalizedPinchDistance < 0.78 && extensions[0] < 0.80));
+      (normalizedPinchDistance < 0.72 ||
+        (normalizedPinchDistance < 0.84 && extensions[0] < 0.82));
 
     let gesture: HandGestureState['gesture'] = 'move';
     if (isFist) {
