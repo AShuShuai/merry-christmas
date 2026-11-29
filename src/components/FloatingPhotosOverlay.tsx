@@ -113,24 +113,23 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   frameState.lastTime = now;
   frameState.orbitTime += deltaTime;
 
-  // DELAYED GRACEFUL ENTRANCE AFTER CHIARA'S FACE COMPLETELY APPEARS:
-  // 1. Wait until scatter >= 0.96 (Chiara's face is 100% crystallized!)
-  // 2. Give her glowing portrait an uninterrupted ~0.38s hero moment
-  // 3. Stagger-bloom each secret gift packet gracefully around her over ~1.15s!
-  // 4. When returning to tree (scatter < 0.92), smoothly clear the orbit right away!
-  if (introProgress >= 0.92 && scatter >= 0.96) {
+  // CRISP ENTRANCE RIGHT AFTER CHIARA'S FACE APPEARS:
+  // 1. Wait until Chiara's face has crystallized (scatter >= 0.92)
+  // 2. Brief 0.12s breath so the portrait hits first, then bloom secret gift packets swiftly (~0.45s)!
+  // 3. When returning to tree (scatter < 0.88), clear swiftly!
+  if (introProgress >= 0.92 && scatter >= 0.92) {
     frameState.portraitSettledElapsed += deltaTime;
-    const rawMaster = clamp01((frameState.portraitSettledElapsed - 0.36) / 0.95);
+    const rawMaster = clamp01((frameState.portraitSettledElapsed - 0.12) / 0.42);
     frameState.hideFade = rawMaster;
   } else {
     frameState.portraitSettledElapsed = 0;
-    frameState.hideFade = Math.max(0, frameState.hideFade - deltaTime * 5.2);
+    frameState.hideFade = Math.max(0, frameState.hideFade - deltaTime * 6.0);
   }
 
   const photoVisibility =
     frameState.hideFade * frameState.hideFade * (3 - 2 * frameState.hideFade);
   const photosReady =
-    introProgress >= 0.92 && scatter >= 0.96 && frameState.portraitSettledElapsed >= 0.72;
+    introProgress >= 0.92 && scatter >= 0.92 && frameState.portraitSettledElapsed >= 0.28;
 
   frameState.activeEdgeSpinDir = 0;
 
@@ -146,8 +145,8 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     if (isOpenPalm) {
       const gx = gestureState.deltaX;
 
-      // 1. SMART GLOBE-FLICK IMPULSE (ONLY with open palm!)
-      if (Math.abs(gx) > 0.005 && gx !== frameState.lastDeltaX) {
+      // 1. SMART GLOBE-FLICK IMPULSE (ONLY with open palm — calm, controlled speed!)
+      if (Math.abs(gx) > 0.0055 && gx !== frameState.lastDeltaX) {
         const swipeDir = Math.sign(gx);
         const sinceLastFlick = now - frameState.lastFlickAt;
         // Ignore gentle return-stroke right after a strong flick so repositioning your hand never cancels spin!
@@ -158,10 +157,10 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
           Math.abs(gx) < 0.011;
 
         if (!isGentleReturnStroke) {
-          const impulse = gx * 60;
+          const impulse = gx * 34;
           frameState.spinVelocity = Math.max(
-            -4.8,
-            Math.min(4.8, frameState.spinVelocity + impulse)
+            -2.4,
+            Math.min(2.4, frameState.spinVelocity + impulse)
           );
           if (Math.abs(gx) >= 0.008) {
             frameState.lastFlickDir = swipeDir;
@@ -171,17 +170,17 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       }
       frameState.lastDeltaX = gx;
 
-      // 2. CONTINUOUS EDGE-ZONE JOYSTICK SPIN (ONLY with open palm!)
+      // 2. CONTINUOUS EDGE-ZONE JOYSTICK SPIN (ONLY with open palm — smooth, gentle acceleration!)
       const cxNorm = gestureState.cursorX;
       if (cxNorm > 0.68) {
         const strength = clamp01((cxNorm - 0.68) / 0.24);
-        const targetEdgeSpeed = 0.60 + strength * strength * 2.4;
-        frameState.spinVelocity += (targetEdgeSpeed - frameState.spinVelocity) * Math.min(1, deltaTime * 4.8);
+        const targetEdgeSpeed = 0.35 + strength * strength * 1.25;
+        frameState.spinVelocity += (targetEdgeSpeed - frameState.spinVelocity) * Math.min(1, deltaTime * 3.8);
         frameState.activeEdgeSpinDir = 1;
       } else if (cxNorm < 0.32) {
         const strength = clamp01((0.32 - cxNorm) / 0.24);
-        const targetEdgeSpeed = -(0.60 + strength * strength * 2.4);
-        frameState.spinVelocity += (targetEdgeSpeed - frameState.spinVelocity) * Math.min(1, deltaTime * 4.8);
+        const targetEdgeSpeed = -(0.35 + strength * strength * 1.25);
+        frameState.spinVelocity += (targetEdgeSpeed - frameState.spinVelocity) * Math.min(1, deltaTime * 3.8);
         frameState.activeEdgeSpinDir = -1;
       }
     } else {
@@ -194,15 +193,15 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       Math.cos(yaw - frameState.lastYaw)
     );
     if (!isPinchOrReady && Math.abs(yawDelta) > 0.004 && Math.abs(yawDelta) < 0.35) {
-      frameState.orbitAngle += yawDelta * 0.55;
+      frameState.orbitAngle += yawDelta * 0.28;
     }
     frameState.lastYaw = yaw;
 
     // Smoothly brake orbit ONLY when poised in pinch-ready near a packet/photo; otherwise gentle natural orbit!
-    const baseOrbitSpeed = shouldSlowForPinch ? 0.018 : 0.22;
+    const baseOrbitSpeed = shouldSlowForPinch ? 0.018 : 0.18;
     frameState.orbitAngle += (baseOrbitSpeed + frameState.spinVelocity) * deltaTime;
 
-    const dampingRate = shouldSlowForPinch ? 9.5 : frameState.activeEdgeSpinDir !== 0 ? 0.35 : 1.4;
+    const dampingRate = shouldSlowForPinch ? 9.5 : frameState.activeEdgeSpinDir !== 0 ? 0.4 : 1.65;
     frameState.spinVelocity *= Math.exp(-deltaTime * dampingRate);
     if (Math.abs(frameState.spinVelocity) < 0.006) frameState.spinVelocity = 0;
   } else {
@@ -244,7 +243,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
         speedFactor,
         baseTilt,
         phase: index * 1.73 + h1 * TAU,
-        entranceDelay: Math.min(0.42, (index / Math.max(1, count)) * 0.42),
+        entranceDelay: Math.min(0.18, (index / Math.max(1, count)) * 0.18),
         variantIndex: index,
       });
     });
@@ -284,16 +283,16 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
         bobY;
       const screenY = Math.max(height * 0.15, Math.min(height * 0.77, rawY));
 
-      // Per-card staggered entrance bloom AFTER Chiara's portrait has appeared!
+      // Per-card staggered entrance bloom swiftly right after Chiara's portrait appears!
       const cardRawEntrance =
         frameState.portraitSettledElapsed > 0
-          ? clamp01((frameState.portraitSettledElapsed - 0.36 - meta.entranceDelay) / 0.68)
+          ? clamp01((frameState.portraitSettledElapsed - 0.12 - meta.entranceDelay) / 0.36)
           : frameState.hideFade;
       const cardEntrance = cardRawEntrance * cardRawEntrance * (3 - 2 * cardRawEntrance);
 
       // True 3D perspective scale: delicate behind Chiara (0.60), sleek in front (0.94)
       const depthNorm = (nz + 1) * 0.5; // 0 (back) .. 1 (front)
-      const scale = (0.60 + depthNorm * 0.34) * (0.64 + 0.36 * cardEntrance);
+      const scale = (0.60 + depthNorm * 0.34) * (0.68 + 0.32 * cardEntrance);
 
       // TRUE 3D OCCLUSION FADE BEHIND CHIARA:
       // Smoothly fades to 0 as a card curves behind Chiara's 3D silhouette (nz < 0.18 & |nx| inside body width)
@@ -304,10 +303,10 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
 
       // Natural 3D orientation tangent to the orbit + subtle entrance spin-in!
       const tilt = meta.baseTilt + Math.sin(orbitTime * 0.55 + meta.phase) * 1.4;
-      const yaw3d = -nx * 28 * (nz >= 0 ? 1 : -0.65) + (1 - cardEntrance) * 70;
+      const yaw3d = -nx * 28 * (nz >= 0 ? 1 : -0.65) + (1 - cardEntrance) * 55;
 
       const cardWidth = cardVisualBaseW * scale;
-      const isInteractive = occlusionOpacity >= 0.42 && nz >= -0.22 && cardEntrance >= 0.65;
+      const isInteractive = occlusionOpacity >= 0.42 && nz >= -0.22 && cardEntrance >= 0.55;
       const dxCursor = Math.abs(screenX - cursorScreenX);
       const dyCursor = Math.abs(screenY - cursorScreenY);
       const cursorDist = Math.hypot(dxCursor, dyCursor);
