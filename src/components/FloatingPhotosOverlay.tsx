@@ -181,21 +181,21 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     if (openPalmActive) {
       const samples = swirlSamplesRef.current;
       const lastSample = samples[samples.length - 1];
-      const movedEnough =
-        !lastSample ||
-        Math.hypot(gestureState.cursorX - lastSample.x, gestureState.cursorY - lastSample.y) >= 0.008;
-      if (movedEnough && (!lastSample || now - lastSample.t >= 24)) {
+      // Spatial resampling: store a clean vertex every >= 0.022 of travel (zero tiny-segment skips or jitter!)
+      const segFromLast = lastSample
+        ? Math.hypot(gestureState.cursorX - lastSample.x, gestureState.cursorY - lastSample.y)
+        : 1;
+      if (!lastSample || segFromLast >= 0.022) {
         samples.push({ x: gestureState.cursorX, y: gestureState.cursorY, t: now });
       }
-      // Keep sliding 760ms window (captures relaxed circles effortlessly!)
-      while (samples.length > 0 && now - samples[0].t > 760) {
+      // Keep sliding 900ms window (effortlessly captures both quick & relaxed hand circles!)
+      while (samples.length > 0 && now - samples[0].t > 900) {
         samples.shift();
       }
 
-      if (samples.length >= 5) {
-        // Compute true differential turning angle between consecutive velocity segments!
-        // - Straight cursor move across screen: turning angle ~0 rad -> NEVER triggers!
-        // - Circular open-palm swirl (clockwise / counter-clockwise): turning angle >= 1.15 rad (~66°+) -> triggers smoothly!
+      if (samples.length >= 4) {
+        // Compute true differential turning angle across spatially resampled vertices!
+        // Every segment is guaranteed >= 0.022 long -> zero skipped segments, zero jitter!
         let minX = samples[0].x;
         let maxX = samples[0].x;
         let minY = samples[0].y;
@@ -217,43 +217,39 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
 
           const vx = sx - samples[i - 1].x;
           const vy = sy - samples[i - 1].y;
-          const segLen = Math.hypot(vx, vy);
-          pathLen += segLen;
+          pathLen += Math.hypot(vx, vy);
 
-          if (segLen >= 0.012) {
-            if (hasPrevVel) {
-              const cross = prevVx * vy - prevVy * vx;
-              const dot = prevVx * vx + prevVy * vy;
-              const turn = Math.atan2(cross, dot); // + = clockwise in screen Y-down coords, - = counter-clockwise
-              // Ignore noisy 180° instant reversals
-              if (Math.abs(turn) < 2.35) {
-                sumTurn += turn;
-                sumAbsTurn += Math.abs(turn);
-              }
+          if (hasPrevVel) {
+            const cross = prevVx * vy - prevVy * vx;
+            const dot = prevVx * vx + prevVy * vy;
+            const turn = Math.atan2(cross, dot); // + = clockwise in screen Y-down coords, - = counter-clockwise
+            if (Math.abs(turn) < 2.45) {
+              sumTurn += turn;
+              sumAbsTurn += Math.abs(turn);
             }
-            prevVx = vx;
-            prevVy = vy;
-            hasPrevVel = true;
           }
+          prevVx = vx;
+          prevVy = vy;
+          hasPrevVel = true;
         }
 
         const spanX = maxX - minX;
         const spanY = maxY - minY;
         const consistency = sumAbsTurn > 0.001 ? Math.abs(sumTurn) / sumAbsTurn : 0;
-        const windowSec = Math.max(0.16, (samples[samples.length - 1].t - samples[0].t) / 1000);
+        const windowSec = Math.max(0.18, (samples[samples.length - 1].t - samples[0].t) / 1000);
 
-        // Must have real 2D circular sweep (both X & Y span >= 0.045, turning >= ~66°, consistent direction!)
+        // Triggers smoothly on ANY real circular arc (>= ~55° consistent 2D curve), rejects straight lines!
         if (
-          pathLen >= 0.14 &&
-          spanX >= 0.045 &&
-          spanY >= 0.045 &&
-          Math.abs(sumTurn) >= 1.15 &&
-          consistency >= 0.56
+          pathLen >= 0.11 &&
+          spanX >= 0.036 &&
+          spanY >= 0.036 &&
+          Math.abs(sumTurn) >= 0.95 &&
+          consistency >= 0.55
         ) {
           const angularRate = sumTurn / windowSec; // rad/s of user's circular hand gesture
-          const targetSwirlVel = Math.max(-2.4, Math.min(2.4, angularRate * 0.42));
+          const targetSwirlVel = Math.max(-2.6, Math.min(2.6, angularRate * 0.52));
           frameState.spinVelocity +=
-            (targetSwirlVel - frameState.spinVelocity) * Math.min(1, deltaTime * 5.8);
+            (targetSwirlVel - frameState.spinVelocity) * Math.min(1, deltaTime * 6.5);
           frameState.activeSwirlDir = Math.sign(sumTurn);
         }
       }

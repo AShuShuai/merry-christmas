@@ -326,22 +326,14 @@ class HandTrackerEngine {
         ? this.videoEl.videoWidth / this.videoEl.videoHeight
         : 4 / 3;
 
-    // Reliable aspect-corrected 2D fingertip-pad distance normalized by 2D palm scale!
-    // Checks both tip-to-tip AND thumb-to-upper-index-pad so natural angled pinches ALWAYS register cleanly!
+    // Reliable aspect-corrected 2D tip-to-tip distance normalized by 2D palm scale!
     const palmLength2D = Math.max(
       landmarkDistance2D(wrist, landmarks[9], videoAspect),
       landmarkDistance2D(landmarks[5], landmarks[17], videoAspect) * 1.15,
       0.001
     );
-    const indexPad = {
-      x: indexTip.x * 0.68 + landmarks[7].x * 0.32,
-      y: indexTip.y * 0.68 + landmarks[7].y * 0.32,
-    };
-    const rawTipDist = Math.min(
-      landmarkDistance2D(thumb, indexTip, videoAspect),
-      landmarkDistance2D(thumb, indexPad, videoAspect) * 1.04
-    );
-    const rawNormalizedPinchDistance = rawTipDist / palmLength2D;
+    const rawNormalizedPinchDistance =
+      landmarkDistance2D(thumb, indexTip, videoAspect) / palmLength2D;
 
     // Responsive smoothing (0.82 weight to latest frame so quick natural pinches register on frame 1!)
     this.smoothedPinchDistance = this.smoothedPinchDistance === null
@@ -421,28 +413,33 @@ class HandTrackerEngine {
       otherFingersAverage < 0.22 &&
       indexReach < 1.18;
 
-    // STAGE 3: ACTUAL PINCH ACTION (reliable across webcam angles & lighting, while keeping pinch-ready distinct!)
-    // - Direct contact (< 0.34): immediate 1-frame trigger when fingertips touch!
-    // - Intentional closing snap (< 0.41 with drop >= 0.11 from recent pinch-ready pose): immediate 1-frame trigger!
-    // - Gentle steady contact (< 0.37): 2-frame confirm!
-    // Holding still in pinch-ready C-shape (~0.40..0.76, closingDrop ~0) NEVER false-triggers!
-    const isDirectPinchContact = normalizedPinchDistance < 0.34 && !tightFist;
+    // FLAT OPEN HAND GUARD:
+    // When all 4 fingers are straight & open (especially a straight index > 0.80!), rotating/tilting the open palm
+    // NEVER false-triggers a pinch (a real pinch naturally bends the index finger below 0.80 toward the thumb!).
+    const isFlatOpenHand =
+      extensions[0] > 0.80 &&
+      otherFingersAverage > 0.70 &&
+      normalizedPinchDistance > 0.24;
+
+    // STAGE 3: ACTUAL PINCH ACTION (requires bent index + real fingertip contact, ZERO false pinches on open hand!)
+    const isDirectPinchContact = normalizedPinchDistance < 0.30 && !tightFist && !isFlatOpenHand;
     const isSnapPinchContact =
-      normalizedPinchDistance < 0.41 &&
+      normalizedPinchDistance < 0.36 &&
       !tightFist &&
-      closingDrop >= 0.11;
-    const pinchContactCandidate = normalizedPinchDistance < 0.37 && !tightFist;
+      !isFlatOpenHand &&
+      closingDrop >= 0.10;
+    const pinchContactCandidate = normalizedPinchDistance < 0.33 && !tightFist && !isFlatOpenHand;
     const isFist = tightFist && !isDirectPinchContact;
 
-    if (isFist) {
+    if (isFist || isFlatOpenHand) {
       this.isPinching = false;
       this.pinchLastStrictTime = 0;
       this.pinchStartFrames = 0;
     } else if (this.isPinching) {
       if (pinchContactCandidate) this.pinchLastStrictTime = nowMs;
-      // Crisp immediate release back into pinch_ready as soon as fingertips separate past 0.43!
+      // Crisp immediate release back into pinch_ready as soon as fingertips separate past 0.39!
       const remainsPinched =
-        normalizedPinchDistance < 0.43 &&
+        normalizedPinchDistance < 0.39 &&
         !tightFist &&
         nowMs - this.pinchLastStrictTime <= 150;
       if (!remainsPinched) {
@@ -461,22 +458,21 @@ class HandTrackerEngine {
     }
     const isPinching = this.isPinching;
 
-    // STAGE 2: PINCH-READY POSE ("mano a forma di pizzico" — thumb & index poised toward each other, NOT touching yet!)
-    // Keeps a relaxed/swirling open palm (4 straight fingers & distance >= 0.62) cleanly in 'open_palm'!
-    const allFingersStraight = extensions.every((ext) => ext > 0.52);
+    // STAGE 2: PINCH-READY POSE ("mano a forma di pizzico" — index & thumb curved toward each other, NOT flat open!)
     const isPinchReady =
       !isFist &&
       !isPinching &&
-      (allFingersStraight
-        ? normalizedPinchDistance < 0.60
-        : normalizedPinchDistance < 0.72 ||
-          (normalizedPinchDistance < 0.82 && extensions[0] < 0.80));
+      !isFlatOpenHand &&
+      (normalizedPinchDistance < 0.66 ||
+        (normalizedPinchDistance < 0.76 && extensions[0] < 0.78));
 
     let gesture: HandGestureState['gesture'] = 'move';
     if (isFist) {
       gesture = 'fist';
     } else if (isPinching) {
       gesture = 'pinch';
+    } else if (isFlatOpenHand) {
+      gesture = 'open_palm';
     } else if (isPinchReady) {
       gesture = 'pinch_ready';
     } else if (extensions.every((extension) => extension > 0.45)) {
