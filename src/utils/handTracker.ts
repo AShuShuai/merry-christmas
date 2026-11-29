@@ -58,6 +58,10 @@ class HandTrackerEngine {
   private lastHandY: number | null = null;
   private smoothCursorX: number | null = null;
   private smoothCursorY: number | null = null;
+  private isPinchReady: boolean = false;
+  private pinchReadyEnteredAt: number = 0;
+  private pinchReadyExitFrames: number = 0;
+  private pinchReadyBaseline: number = 0.55;
   private isPinching: boolean = false;
   private smoothedPinchDistance: number | null = null;
   private pinchLastStrictTime: number = 0;
@@ -201,6 +205,10 @@ class HandTrackerEngine {
     this.lastHandY = null;
     this.smoothCursorX = null;
     this.smoothCursorY = null;
+    this.isPinchReady = false;
+    this.pinchReadyEnteredAt = 0;
+    this.pinchReadyExitFrames = 0;
+    this.pinchReadyBaseline = 0.55;
     this.isPinching = false;
     this.smoothedPinchDistance = null;
     this.pinchLastStrictTime = 0;
@@ -269,6 +277,10 @@ class HandTrackerEngine {
       this.lastHandY = null;
       this.smoothCursorX = null;
       this.smoothCursorY = null;
+      this.isPinchReady = false;
+      this.pinchReadyEnteredAt = 0;
+      this.pinchReadyExitFrames = 0;
+      this.pinchReadyBaseline = 0.55;
       this.isPinching = false;
       this.smoothedPinchDistance = null;
       this.pinchLastStrictTime = 0;
@@ -329,11 +341,11 @@ class HandTrackerEngine {
     const rawNormalizedPinchDistance =
       landmarkDistance2D(thumb, indexTip, videoAspect) / palmLength2D;
 
-    // Responsive smoothing (0.82 weight to latest frame so quick natural pinches register on frame 1!)
+    // Balanced smoothing (0.62 weight to latest frame: eliminates 1-frame MediaPipe spikes while staying snappy!)
     this.smoothedPinchDistance = this.smoothedPinchDistance === null
       ? rawNormalizedPinchDistance
       : this.smoothedPinchDistance +
-        (rawNormalizedPinchDistance - this.smoothedPinchDistance) * 0.82;
+        (rawNormalizedPinchDistance - this.smoothedPinchDistance) * 0.62;
     const normalizedPinchDistance = this.smoothedPinchDistance;
 
     const nowMs = performance.now();
@@ -401,17 +413,27 @@ class HandTrackerEngine {
       otherFingersAverage < 0.22 &&
       indexReach < 1.18;
 
-    // Guard ONLY against accidental pinch-click if a flat hand turns 90° edge-on in 2D (NEVER blocks pinch_ready!)
+    // Strict flat-hand guard ONLY prevents accidental pinch-click if a flat open hand turns 90° edge-on
     const isStrictFlatOpen =
-      extensions[0] > 0.85 &&
-      otherFingersAverage > 0.75 &&
-      normalizedPinchDistance > 0.21;
+      extensions[0] > 0.88 &&
+      otherFingersAverage > 0.80 &&
+      normalizedPinchDistance > 0.25;
 
-    // STAGE 3: ACTUAL PINCH ACTION — triggers ONLY when thumb & index fingertips actually touch!
-    // - Tight physical touch (< 0.21): immediate 1-frame trigger
-    // - Firm physical touch (< 0.25): 2-frame confirm (~88ms)
-    const isDirectPinchContact = normalizedPinchDistance < 0.21 && !tightFist;
-    const pinchContactCandidate = normalizedPinchDistance < 0.25 && !tightFist && !isStrictFlatOpen;
+    // STAGE 3: ACTUAL PINCH ACTION — calibrated sweet-spot + personal pinch_ready baseline adaptation!
+    // - Direct physical contact (< 0.27): instant 1-frame trigger
+    // - Confirmed physical contact (< 0.30): 2-frame confirm (~88ms)
+    // - Adaptive pinch from held pinch_ready (>= 150ms in pinch_ready, then closes by >= 0.12 down to < 0.33):
+    //   catches slightly angled webcam pinches reliably WITHOUT ever false-firing during open_palm -> pinch_ready!
+    const wasHeldInPinchReady =
+      this.isPinchReady && nowMs - this.pinchReadyEnteredAt >= 150;
+    const isAdaptivePinchFromReady =
+      wasHeldInPinchReady &&
+      normalizedPinchDistance < 0.33 &&
+      this.pinchReadyBaseline - normalizedPinchDistance >= 0.12 &&
+      !tightFist &&
+      !isStrictFlatOpen;
+    const isDirectPinchContact = normalizedPinchDistance < 0.27 && !tightFist && !isStrictFlatOpen;
+    const pinchContactCandidate = normalizedPinchDistance < 0.30 && !tightFist && !isStrictFlatOpen;
     const isFist = tightFist && !isDirectPinchContact;
 
     if (isFist || isStrictFlatOpen) {
@@ -420,18 +442,23 @@ class HandTrackerEngine {
       this.pinchStartFrames = 0;
     } else if (this.isPinching) {
       if (pinchContactCandidate) this.pinchLastStrictTime = nowMs;
-      // Crisp immediate release back into pinch_ready as soon as fingertips separate past 0.30!
+      // Clean hysteresis release: exits pinch right back into pinch_ready once fingers open past 0.35!
       const remainsPinched =
-        normalizedPinchDistance < 0.30 &&
+        normalizedPinchDistance < 0.35 &&
         !tightFist &&
-        nowMs - this.pinchLastStrictTime <= 140;
+        nowMs - this.pinchLastStrictTime <= 135;
       if (!remainsPinched) {
         this.isPinching = false;
         this.pinchLastStrictTime = 0;
+        // Return cleanly into pinch_ready without resetting to open_palm!
+        this.isPinchReady = true;
+        this.pinchReadyEnteredAt = nowMs;
+        this.pinchReadyExitFrames = 0;
+        this.pinchReadyBaseline = Math.max(normalizedPinchDistance, 0.44);
       }
     } else {
       this.pinchStartFrames = pinchContactCandidate ? this.pinchStartFrames + 1 : 0;
-      if (isDirectPinchContact || this.pinchStartFrames >= 2) {
+      if (isDirectPinchContact || isAdaptivePinchFromReady || this.pinchStartFrames >= 2) {
         this.isPinching = true;
         this.pinchLastStrictTime = nowMs;
         this.pinchStartFrames = 0;
@@ -439,13 +466,45 @@ class HandTrackerEngine {
     }
     const isPinching = this.isPinching;
 
-    // STAGE 2: PINCH-READY POSE ("gesto di pizzico pronto" — thumb & index brought close together, NOT touching yet!)
-    // Clean, dedicated band (0.25 .. 0.68) that works even when middle/ring/pinky are extended!
-    const isPinchReady =
-      !isFist &&
-      !isPinching &&
-      (normalizedPinchDistance < 0.68 ||
-        (normalizedPinchDistance < 0.78 && extensions[0] < 0.78));
+    // STAGE 2: PINCH-READY POSE WITH SCHMITT-TRIGGER HYSTERESIS (ZERO flicker back to open_palm!)
+    // - Enter pinch_ready easily when thumb & index move together (< 0.74, or < 0.82 with slightly arched index)
+    // - Stay locked in pinch_ready until fingers genuinely spread wide open (> 0.84 for 2 consecutive frames!)
+    if (isFist) {
+      this.isPinchReady = false;
+      this.pinchReadyExitFrames = 0;
+    } else if (isPinching) {
+      this.isPinchReady = false;
+      this.pinchReadyExitFrames = 0;
+    } else if (this.isPinchReady) {
+      const clearlyWideOpen =
+        normalizedPinchDistance > 0.84 &&
+        extensions.every((ext) => ext > 0.48);
+      if (clearlyWideOpen) {
+        this.pinchReadyExitFrames += 1;
+        if (this.pinchReadyExitFrames >= 2) {
+          this.isPinchReady = false;
+          this.pinchReadyExitFrames = 0;
+        }
+      } else {
+        this.pinchReadyExitFrames = 0;
+        // Gently track the user's resting pinch-ready opening width (only while comfortably open >= 0.37)
+        if (normalizedPinchDistance >= 0.37) {
+          this.pinchReadyBaseline =
+            this.pinchReadyBaseline * 0.82 + normalizedPinchDistance * 0.18;
+        }
+      }
+    } else {
+      const entersPinchReady =
+        normalizedPinchDistance < 0.74 ||
+        (normalizedPinchDistance < 0.82 && extensions[0] < 0.80);
+      if (entersPinchReady) {
+        this.isPinchReady = true;
+        this.pinchReadyEnteredAt = nowMs;
+        this.pinchReadyExitFrames = 0;
+        this.pinchReadyBaseline = Math.max(0.45, Math.min(0.74, normalizedPinchDistance));
+      }
+    }
+    const isPinchReady = this.isPinchReady;
 
     let gesture: HandGestureState['gesture'] = 'move';
     if (isFist) {
