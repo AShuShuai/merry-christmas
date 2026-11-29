@@ -462,12 +462,15 @@ class HandTrackerEngine {
     const isPinching = this.isPinching;
 
     // STAGE 2: PINCH-READY POSE ("mano a forma di pizzico" — thumb & index poised toward each other, NOT touching yet!)
-    // Clearly separated from wide open palm (fingers straight & thumb-index >= 0.74) AND from actual pinch contact (< 0.37)
+    // Keeps a relaxed/swirling open palm (4 straight fingers & distance >= 0.62) cleanly in 'open_palm'!
+    const allFingersStraight = extensions.every((ext) => ext > 0.52);
     const isPinchReady =
       !isFist &&
       !isPinching &&
-      (normalizedPinchDistance < 0.72 ||
-        (normalizedPinchDistance < 0.84 && extensions[0] < 0.82));
+      (allFingersStraight
+        ? normalizedPinchDistance < 0.60
+        : normalizedPinchDistance < 0.72 ||
+          (normalizedPinchDistance < 0.82 && extensions[0] < 0.80));
 
     let gesture: HandGestureState['gesture'] = 'move';
     if (isFist) {

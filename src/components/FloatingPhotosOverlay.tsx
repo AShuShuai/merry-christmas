@@ -112,8 +112,9 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     initialized: false,
   });
 
-  // Circular open-palm swirl sample history (~450ms sliding window)
+  // Circular open-palm swirl sample history (~720ms sliding window + grace timestamp so 1-frame blips never wipe!)
   const swirlSamplesRef = useRef<Array<{ x: number; y: number; t: number }>>([]);
+  const lastOpenPalmAtRef = useRef<number>(0);
 
   // Smooth 3D orbital flywheel state + delayed post-portrait entrance clock!
   const frameStateRef = useRef({
@@ -169,68 +170,91 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     const shouldSlowForPinch = nearCardForSlowdownRef.current && isPinchOrReady;
 
     if (isOpenPalm) {
+      lastOpenPalmAtRef.current = now;
+    }
+    const openPalmActive =
+      gestureState.hasHand &&
+      !isPinchOrReady &&
+      gestureState.gesture !== 'fist' &&
+      (isOpenPalm || now - lastOpenPalmAtRef.current <= 180);
+
+    if (openPalmActive) {
       const samples = swirlSamplesRef.current;
       const lastSample = samples[samples.length - 1];
-      if (!lastSample || now - lastSample.t >= 26) {
+      const movedEnough =
+        !lastSample ||
+        Math.hypot(gestureState.cursorX - lastSample.x, gestureState.cursorY - lastSample.y) >= 0.008;
+      if (movedEnough && (!lastSample || now - lastSample.t >= 24)) {
         samples.push({ x: gestureState.cursorX, y: gestureState.cursorY, t: now });
       }
-      // Keep sliding 480ms window of circular hand trajectory
-      while (samples.length > 0 && now - samples[0].t > 480) {
+      // Keep sliding 760ms window (captures relaxed circles effortlessly!)
+      while (samples.length > 0 && now - samples[0].t > 760) {
         samples.shift();
       }
 
-      if (samples.length >= 6) {
-        let sumX = 0;
-        let sumY = 0;
+      if (samples.length >= 5) {
+        // Compute true differential turning angle between consecutive velocity segments!
+        // - Straight cursor move across screen: turning angle ~0 rad -> NEVER triggers!
+        // - Circular open-palm swirl (clockwise / counter-clockwise): turning angle >= 1.15 rad (~66°+) -> triggers smoothly!
+        let minX = samples[0].x;
+        let maxX = samples[0].x;
+        let minY = samples[0].y;
+        let maxY = samples[0].y;
         let pathLen = 0;
-        for (let i = 0; i < samples.length; i++) {
-          sumX += samples[i].x;
-          sumY += samples[i].y;
-          if (i > 0) {
-            pathLen += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
+        let sumTurn = 0;
+        let sumAbsTurn = 0;
+        let prevVx = 0;
+        let prevVy = 0;
+        let hasPrevVel = false;
+
+        for (let i = 1; i < samples.length; i++) {
+          const sx = samples[i].x;
+          const sy = samples[i].y;
+          if (sx < minX) minX = sx;
+          if (sx > maxX) maxX = sx;
+          if (sy < minY) minY = sy;
+          if (sy > maxY) maxY = sy;
+
+          const vx = sx - samples[i - 1].x;
+          const vy = sy - samples[i - 1].y;
+          const segLen = Math.hypot(vx, vy);
+          pathLen += segLen;
+
+          if (segLen >= 0.012) {
+            if (hasPrevVel) {
+              const cross = prevVx * vy - prevVy * vx;
+              const dot = prevVx * vx + prevVy * vy;
+              const turn = Math.atan2(cross, dot); // + = clockwise in screen Y-down coords, - = counter-clockwise
+              // Ignore noisy 180° instant reversals
+              if (Math.abs(turn) < 2.35) {
+                sumTurn += turn;
+                sumAbsTurn += Math.abs(turn);
+              }
+            }
+            prevVx = vx;
+            prevVy = vy;
+            hasPrevVel = true;
           }
         }
-        const meanX = sumX / samples.length;
-        const meanY = sumY / samples.length;
 
-        const netDisp = Math.hypot(
-          samples[samples.length - 1].x - samples[0].x,
-          samples[samples.length - 1].y - samples[0].y
-        );
-        // Straightness: ~0.9-1.0 for straight cursor pointing, < 0.72 for circular swirling!
-        const straightness = pathLen > 0.001 ? netDisp / pathLen : 1;
+        const spanX = maxX - minX;
+        const spanY = maxY - minY;
+        const consistency = sumAbsTurn > 0.001 ? Math.abs(sumTurn) / sumAbsTurn : 0;
+        const windowSec = Math.max(0.16, (samples[samples.length - 1].t - samples[0].t) / 1000);
 
-        let totalAngle = 0;
-        let absAngle = 0;
-        let avgRadius = 0;
-        for (let i = 0; i < samples.length; i++) {
-          avgRadius += Math.hypot(samples[i].x - meanX, samples[i].y - meanY);
-          if (i > 0) {
-            const a0 = Math.atan2(samples[i - 1].y - meanY, samples[i - 1].x - meanX);
-            const a1 = Math.atan2(samples[i].y - meanY, samples[i].x - meanX);
-            const dAng = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0));
-            totalAngle += dAng;
-            absAngle += Math.abs(dAng);
-          }
-        }
-        avgRadius /= samples.length;
-
-        const consistency = absAngle > 0.001 ? Math.abs(totalAngle) / absAngle : 0;
-        const windowSec = Math.max(0.14, (samples[samples.length - 1].t - samples[0].t) / 1000);
-
-        // True circular swirl detected (strictly rejects straight cursor pointing!)
+        // Must have real 2D circular sweep (both X & Y span >= 0.045, turning >= ~66°, consistent direction!)
         if (
-          pathLen >= 0.12 &&
-          avgRadius >= 0.024 &&
-          straightness < 0.74 &&
-          Math.abs(totalAngle) >= 0.72 &&
-          consistency >= 0.62
+          pathLen >= 0.14 &&
+          spanX >= 0.045 &&
+          spanY >= 0.045 &&
+          Math.abs(sumTurn) >= 1.15 &&
+          consistency >= 0.56
         ) {
-          const angularRate = totalAngle / windowSec; // rad/s of user's circular hand gesture
-          const targetSwirlVel = Math.max(-2.1, Math.min(2.1, angularRate * 0.36));
+          const angularRate = sumTurn / windowSec; // rad/s of user's circular hand gesture
+          const targetSwirlVel = Math.max(-2.4, Math.min(2.4, angularRate * 0.42));
           frameState.spinVelocity +=
-            (targetSwirlVel - frameState.spinVelocity) * Math.min(1, deltaTime * 5.2);
-          frameState.activeSwirlDir = Math.sign(totalAngle);
+            (targetSwirlVel - frameState.spinVelocity) * Math.min(1, deltaTime * 5.8);
+          frameState.activeSwirlDir = Math.sign(sumTurn);
         }
       }
     } else {
