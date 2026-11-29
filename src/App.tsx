@@ -272,22 +272,67 @@ export const App: React.FC = () => {
     chimeAudio.setLoop(nextState);
   }, [settings.musicEnabled]);
 
+  // Debounced gesture state timers so an accidental micro-fist or brief hand blur NEVER misfires or resets the scene!
+  const gestureHoldTimerRef = useRef<number | null>(null);
+  const pendingTreeStateRef = useRef<'formed' | 'dispersed' | null>(null);
+  const treeStateRef = useRef<'formed' | 'dispersed'>(settings.treeState);
+  treeStateRef.current = settings.treeState;
+
+  const clearPendingTreeTransition = useCallback(() => {
+    if (gestureHoldTimerRef.current !== null) {
+      window.clearTimeout(gestureHoldTimerRef.current);
+      gestureHoldTimerRef.current = null;
+    }
+    pendingTreeStateRef.current = null;
+  }, []);
+
+  useEffect(() => clearPendingTreeTransition, [clearPendingTreeTransition]);
+
   // Gesture callback from MediaPipe hand tracker
   const handleGestureUpdate = useCallback((st: HandGestureState) => {
     setGestureState(st);
 
-    // Keep the tree formed when no hand is visible; an open palm reveals the portrait.
-    if (!st.hasHand || st.gesture === 'fist') {
-      setSettings((prev) => (prev.treeState !== 'formed' ? { ...prev, treeState: 'formed' } : prev));
-    } else if (st.gesture === 'open_palm') {
-      setSettings((prev) => (prev.treeState !== 'dispersed' ? { ...prev, treeState: 'dispersed' } : prev));
-    }
+    const scheduleTreeState = (nextState: 'formed' | 'dispersed', delayMs: number, closePhotoOnFire: boolean) => {
+      if (treeStateRef.current === nextState) {
+        clearPendingTreeTransition();
+        return;
+      }
+      if (pendingTreeStateRef.current === nextState && gestureHoldTimerRef.current !== null) {
+        return;
+      }
+      clearPendingTreeTransition();
+      if (delayMs <= 0) {
+        setSettings((prev) => (prev.treeState !== nextState ? { ...prev, treeState: nextState } : prev));
+        if (closePhotoOnFire) requestPhotoClose();
+        return;
+      }
+      pendingTreeStateRef.current = nextState;
+      gestureHoldTimerRef.current = window.setTimeout(() => {
+        gestureHoldTimerRef.current = null;
+        pendingTreeStateRef.current = null;
+        setSettings((prev) => (prev.treeState !== nextState ? { ...prev, treeState: nextState } : prev));
+        if (closePhotoOnFire) requestPhotoClose();
+      }, delayMs);
+    };
 
-    // Fist ✊: Assemble tree back into conical Christmas tree & close modal
-    if (st.gesture === 'fist') {
-      requestPhotoClose();
+    if (st.gesture === 'open_palm') {
+      // Immediately cancel any accidental pending fist/no-hand collapse!
+      // If recovering back to portrait mid-animation, respond immediately; from resting tree, crisp 120ms confirm.
+      const openDelay = pendingTreeStateRef.current === 'formed' ? 0 : 120;
+      scheduleTreeState('dispersed', openDelay, false);
+    } else if (st.gesture === 'fist') {
+      // Require intentional 280ms fist hold so an accidental brief fist while gesturing NEVER triggers collapse!
+      scheduleTreeState('formed', 280, true);
+    } else if (!st.hasHand) {
+      // Grace period (420ms) when hand momentarily leaves webcam or blurs so portrait & open photo stay steady!
+      scheduleTreeState('formed', 420, false);
+    } else {
+      // Neutral poses (move / pinch_ready / pinch): cancel any accidental pending fist collapse!
+      if (pendingTreeStateRef.current === 'formed') {
+        clearPendingTreeTransition();
+      }
     }
-  }, [requestPhotoClose]);
+  }, [requestPhotoClose, clearPendingTreeTransition]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#02050c] select-none">

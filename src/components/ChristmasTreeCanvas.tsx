@@ -627,6 +627,8 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
 
     // Chaos vs Formed scatter factor (0 = formed tree, 1 = dispersed galaxy)
     const scatterRef = useRef<number>(0);
+    // Lock active morph choreography until scatter cleanly reaches 0 or 1 so mid-animation reversals NEVER teleport particles!
+    const activeChoreographyRef = useRef<'idle' | 'opening' | 'closing'>('idle');
     const starSequenceRef = useRef<number>(0);
     const zoomRef = useRef<number>(1.0);
     const lastCameraUpdateRef = useRef<number>(0);
@@ -1123,9 +1125,27 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
 
       const hasPortrait = portraitTargetsRef.current !== null;
       const targetScatter = frameSettings.treeState === 'dispersed' && hasPortrait ? 1 : 0;
-      // Cinematic pacing: ~2.15s opening (charge -> spiral supernova -> zero-G shimmer -> portrait sculpt),
-      // ~1.95s closing (portrait shatter -> 360° festive expansion -> magnetic tree compaction!)
-      const morphDuration = targetScatter > scatterRef.current ? 2.15 : 1.95;
+
+      // Lock active morph choreography until scatter settles cleanly at 0 or 1 so reversing mid-animation
+      // smoothly glides particles back from their EXACT live positions with ZERO teleportation!
+      if (scatterRef.current <= 0.005 && targetScatter === 1) {
+        activeChoreographyRef.current = 'opening';
+      } else if (scatterRef.current >= 0.995 && targetScatter === 0) {
+        activeChoreographyRef.current = 'closing';
+      } else if (activeChoreographyRef.current === 'idle' && Math.abs(targetScatter - scatterRef.current) > 0.005) {
+        activeChoreographyRef.current = targetScatter > scatterRef.current ? 'opening' : 'closing';
+      }
+
+      const isReversing =
+        (activeChoreographyRef.current === 'closing' && targetScatter === 1) ||
+        (activeChoreographyRef.current === 'opening' && targetScatter === 0);
+
+      // Cinematic pacing: ~2.15s opening, ~1.95s closing, ~1.10s silky recovery if user changes mind mid-flight!
+      const morphDuration = isReversing
+        ? 1.10
+        : targetScatter > scatterRef.current
+          ? 2.15
+          : 1.95;
       const maxDelta = dt / morphDuration;
       const diffScatter = targetScatter - scatterRef.current;
       if (Math.abs(diffScatter) <= maxDelta) {
@@ -1134,6 +1154,12 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         scatterRef.current += Math.sign(diffScatter) * maxDelta;
       }
       const scatter = scatterRef.current;
+      if (
+        (scatter <= 0.001 && targetScatter === 0) ||
+        (scatter >= 0.999 && targetScatter === 1)
+      ) {
+        activeChoreographyRef.current = 'idle';
+      }
       const portraitProgress = hasPortrait ? scatter : 0;
       const portraitClarity = 1 - portraitProgress;
       const particleProjectFrame = hasPortrait
@@ -1280,11 +1306,15 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       const maxDim = Math.max(w, h);
       const centerX = w / 2;
       const centerY = h * 0.45;
-      const isClosing = frameSettings.treeState === 'formed' || targetScatter === 0;
+      // Follow the locked choreography until settled so mid-animation reversals never jump between paths!
+      const isClosing =
+        activeChoreographyRef.current === 'closing' ||
+        (activeChoreographyRef.current === 'idle' &&
+          (frameSettings.treeState === 'formed' || targetScatter === 0));
       const isMorphing = hasPortrait && portraitProgress > 0.005 && portraitProgress < 0.995;
 
-      // 4a. CINEMATIC SUPERNOVA (OPENING) & FESTIVE TREE AWAKENING (REUNION) — zero shadowBlur!
-      if (isMorphing) {
+      // 4a. CINEMATIC SUPERNOVA (OPENING) & FESTIVE TREE AWAKENING (REUNION) — skipped smoothly on mid-air abort!
+      if (isMorphing && !isReversing) {
         const supernovaSprite = supernovaSpriteRef.current;
         const raysSprite = starburstRaysSpriteRef.current;
 
@@ -1801,9 +1831,9 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
               const outSpeed = Math.pow(1 - u, 2.0);
               burstEnergy = 0.25 + 0.75 * Math.sin(Math.PI * Math.min(1, u * 1.12));
 
-              // Luminous outward expansion trails (champagne gold + festive emerald streaks!)
+              // Luminous outward expansion trails (flips direction smoothly if user reverses mid-flight!)
               if (outSpeed > 0.12 && idx % 3 === 0) {
-                const prevU = Math.max(0, u - 0.075 * outSpeed);
+                const prevU = Math.max(0, Math.min(1, u + (isReversing ? 1 : -1) * 0.075 * outSpeed));
                 const prevEase = 1 - Math.pow(1 - prevU, 3.3);
                 const px = targetX + (expandX - targetX) * prevEase;
                 const py = targetY + (expandY - targetY) * prevEase;
@@ -1838,13 +1868,13 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
               burstEnergy = 0.20 + 0.80 * env;
 
               // Crisp bottom-to-top lock-in sparkle right as each particle snaps onto its pine branch!
-              if (localClose > 0.82 && localClose < 0.99) {
+              if (!isReversing && localClose > 0.82 && localClose < 0.99) {
                 lockInSparkle = Math.sin(((localClose - 0.82) / 0.17) * Math.PI);
               }
 
-              // Luminous inward compaction trails (champagne gold + emerald festive ribbons!)
+              // Luminous inward compaction trails (flips direction smoothly if user reverses mid-flight!)
               if (env > 0.14 && idx % 3 === 0) {
-                const prevU = Math.max(0, u - 0.058 * (0.45 + 0.55 * env));
+                const prevU = Math.max(0, Math.min(1, u + (isReversing ? 1 : -1) * 0.058 * (0.45 + 0.55 * env)));
                 const [px, py] = evalCompactPos(prevU);
                 if (idx % 6 === 0) {
                   emeraldComets.push(cx, cy, px, py);
@@ -1917,9 +1947,9 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
               const radialSpeed = Math.pow(1 - u, 2.2);
               burstEnergy = 0.28 + 0.72 * Math.sin(Math.PI * Math.min(1, u * 1.12));
 
-              // Flowing curved outward supernova comet ribbons!
+              // Flowing curved outward supernova comet ribbons (flips smoothly on mid-air abort!)
               if (radialSpeed > 0.10 && idx % 3 === 0) {
-                const prevU = Math.max(0, u - 0.065 * radialSpeed);
+                const prevU = Math.max(0, Math.min(1, u + (isReversing ? 1 : -1) * 0.065 * radialSpeed));
                 const [px, py] = evalBlastPos(prevU);
                 goldComets.push(cx, cy, px, py);
               }
@@ -1944,7 +1974,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
 
                 const inwardSpeed = midCurve * midCurve;
                 if (inwardSpeed > 0.16 && idx % 3 === 0) {
-                  const prevU = Math.max(0, u - 0.055 * inwardSpeed);
+                  const prevU = Math.max(0, Math.min(1, u + (isReversing ? 1 : -1) * 0.055 * inwardSpeed));
                   const prevEase = prevU * prevU * prevU * (prevU * (prevU * 6 - 15) + 10);
                   const prevCurve = Math.sin(Math.PI * prevU) * (0.14 + 0.05 * ((idx % 3) - 1));
                   const px = burstX + vx * prevEase - vy * prevCurve;
