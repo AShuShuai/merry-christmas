@@ -99,6 +99,22 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   const photoOrbitMetaRef = useRef<Map<string, OrbitMeta>>(new Map());
   const photoIdsRef = useRef('');
 
+  // Pure 60/120Hz GPU cursor follower refs (eliminates CSS transition stutter for silky linear pointer feel!)
+  const cursorDomRef = useRef<HTMLDivElement | null>(null);
+  const cursorTargetRef = useRef<{ x: number; y: number; active: boolean }>({
+    x: 0,
+    y: 0,
+    active: false,
+  });
+  const cursorRenderPosRef = useRef<{ x: number; y: number; initialized: boolean }>({
+    x: 0,
+    y: 0,
+    initialized: false,
+  });
+
+  // Circular open-palm swirl sample history (~450ms sliding window)
+  const swirlSamplesRef = useRef<Array<{ x: number; y: number; t: number }>>([]);
+
   // Smooth 3D orbital flywheel state + delayed post-portrait entrance clock!
   const frameStateRef = useRef({
     lastTime: performance.now(),
@@ -106,10 +122,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     orbitAngle: 0,
     spinVelocity: 0,
     lastYaw: yaw,
-    lastDeltaX: 0,
-    lastFlickDir: 0,
-    lastFlickAt: 0,
-    activeEdgeSpinDir: 0, // -1 left, 0 none, +1 right
+    activeSwirlDir: 0, // -1 counter-clockwise, 0 none, +1 clockwise
     portraitSettledElapsed: 0, // waits after Chiara's face fully appears before gracefully revealing secret packets!
     hideFade: 0, // smooth 0..1 master visibility of orbiting packets
   });
@@ -118,6 +131,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   // HMR-safe initialization for newly added ref fields
   if (typeof frameState.portraitSettledElapsed !== 'number') frameState.portraitSettledElapsed = 0;
   if (typeof frameState.hideFade !== 'number') frameState.hideFade = 0;
+  if (typeof frameState.activeSwirlDir !== 'number') frameState.activeSwirlDir = 0;
 
   const now = performance.now();
   const deltaTime = Math.min(0.05, Math.max(0, (now - frameState.lastTime) / 1000));
@@ -142,7 +156,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   const photosReady =
     introProgress >= 0.92 && scatter >= 0.92 && frameState.portraitSettledElapsed >= 0.28;
 
-  frameState.activeEdgeSpinDir = 0;
+  frameState.activeSwirlDir = 0;
 
   const isPinchReady = gestureState.hasHand && gestureState.isPinchReady;
   const isPinchOrReady = gestureState.hasHand && (gestureState.isPinchReady || gestureState.isPinching);
@@ -150,61 +164,86 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
 
   if (photosReady && !isPhotoOpen) {
     // ONLY slow down the orbit when near a packet/photo AND in pinch-ready / pinch pose!
-    // ONLY an OPEN PALM (open_palm) can accelerate/spin the orbit; holding pinch-ready NEVER moves or speeds up cards!
+    // Linear open-palm movement ONLY moves the cursor (zero accidental spinning!).
+    // CIRCULAR open-palm swirl ("gira la mano in cerchio") smoothly accelerates the cards in that direction!
     const shouldSlowForPinch = nearCardForSlowdownRef.current && isPinchOrReady;
 
     if (isOpenPalm) {
-      const gx = gestureState.deltaX;
+      const samples = swirlSamplesRef.current;
+      const lastSample = samples[samples.length - 1];
+      if (!lastSample || now - lastSample.t >= 26) {
+        samples.push({ x: gestureState.cursorX, y: gestureState.cursorY, t: now });
+      }
+      // Keep sliding 480ms window of circular hand trajectory
+      while (samples.length > 0 && now - samples[0].t > 480) {
+        samples.shift();
+      }
 
-      // 1. SMART GLOBE-FLICK IMPULSE (ONLY with open palm — calm, controlled speed!)
-      if (Math.abs(gx) > 0.0055 && gx !== frameState.lastDeltaX) {
-        const swipeDir = Math.sign(gx);
-        const sinceLastFlick = now - frameState.lastFlickAt;
-        // Ignore gentle return-stroke right after a strong flick so repositioning your hand never cancels spin!
-        const isGentleReturnStroke =
-          sinceLastFlick < 480 &&
-          frameState.lastFlickDir !== 0 &&
-          swipeDir === -frameState.lastFlickDir &&
-          Math.abs(gx) < 0.011;
-
-        if (!isGentleReturnStroke) {
-          const impulse = gx * 34;
-          frameState.spinVelocity = Math.max(
-            -2.4,
-            Math.min(2.4, frameState.spinVelocity + impulse)
-          );
-          if (Math.abs(gx) >= 0.008) {
-            frameState.lastFlickDir = swipeDir;
-            frameState.lastFlickAt = now;
+      if (samples.length >= 6) {
+        let sumX = 0;
+        let sumY = 0;
+        let pathLen = 0;
+        for (let i = 0; i < samples.length; i++) {
+          sumX += samples[i].x;
+          sumY += samples[i].y;
+          if (i > 0) {
+            pathLen += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y);
           }
         }
-      }
-      frameState.lastDeltaX = gx;
+        const meanX = sumX / samples.length;
+        const meanY = sumY / samples.length;
 
-      // 2. CONTINUOUS EDGE-ZONE JOYSTICK SPIN (ONLY with open palm — smooth, gentle acceleration!)
-      const cxNorm = gestureState.cursorX;
-      if (cxNorm > 0.68) {
-        const strength = clamp01((cxNorm - 0.68) / 0.24);
-        const targetEdgeSpeed = 0.35 + strength * strength * 1.25;
-        frameState.spinVelocity += (targetEdgeSpeed - frameState.spinVelocity) * Math.min(1, deltaTime * 3.8);
-        frameState.activeEdgeSpinDir = 1;
-      } else if (cxNorm < 0.32) {
-        const strength = clamp01((0.32 - cxNorm) / 0.24);
-        const targetEdgeSpeed = -(0.35 + strength * strength * 1.25);
-        frameState.spinVelocity += (targetEdgeSpeed - frameState.spinVelocity) * Math.min(1, deltaTime * 3.8);
-        frameState.activeEdgeSpinDir = -1;
+        const netDisp = Math.hypot(
+          samples[samples.length - 1].x - samples[0].x,
+          samples[samples.length - 1].y - samples[0].y
+        );
+        // Straightness: ~0.9-1.0 for straight cursor pointing, < 0.72 for circular swirling!
+        const straightness = pathLen > 0.001 ? netDisp / pathLen : 1;
+
+        let totalAngle = 0;
+        let absAngle = 0;
+        let avgRadius = 0;
+        for (let i = 0; i < samples.length; i++) {
+          avgRadius += Math.hypot(samples[i].x - meanX, samples[i].y - meanY);
+          if (i > 0) {
+            const a0 = Math.atan2(samples[i - 1].y - meanY, samples[i - 1].x - meanX);
+            const a1 = Math.atan2(samples[i].y - meanY, samples[i].x - meanX);
+            const dAng = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0));
+            totalAngle += dAng;
+            absAngle += Math.abs(dAng);
+          }
+        }
+        avgRadius /= samples.length;
+
+        const consistency = absAngle > 0.001 ? Math.abs(totalAngle) / absAngle : 0;
+        const windowSec = Math.max(0.14, (samples[samples.length - 1].t - samples[0].t) / 1000);
+
+        // True circular swirl detected (strictly rejects straight cursor pointing!)
+        if (
+          pathLen >= 0.12 &&
+          avgRadius >= 0.024 &&
+          straightness < 0.74 &&
+          Math.abs(totalAngle) >= 0.72 &&
+          consistency >= 0.62
+        ) {
+          const angularRate = totalAngle / windowSec; // rad/s of user's circular hand gesture
+          const targetSwirlVel = Math.max(-2.1, Math.min(2.1, angularRate * 0.36));
+          frameState.spinVelocity +=
+            (targetSwirlVel - frameState.spinVelocity) * Math.min(1, deltaTime * 5.2);
+          frameState.activeSwirlDir = Math.sign(totalAngle);
+        }
       }
     } else {
-      frameState.lastDeltaX = 0;
+      if (swirlSamplesRef.current.length > 0) swirlSamplesRef.current = [];
     }
 
-    // Also allow mouse/touch drag rotation from the canvas (disabled while aiming with pinch-ready hand!)
+    // Allow manual mouse/touch drag rotation when no hand is active
     const yawDelta = Math.atan2(
       Math.sin(yaw - frameState.lastYaw),
       Math.cos(yaw - frameState.lastYaw)
     );
-    if (!isPinchOrReady && Math.abs(yawDelta) > 0.004 && Math.abs(yawDelta) < 0.35) {
-      frameState.orbitAngle += yawDelta * 0.28;
+    if (!gestureState.hasHand && Math.abs(yawDelta) > 0.004 && Math.abs(yawDelta) < 0.35) {
+      frameState.orbitAngle += yawDelta * 0.45;
     }
     frameState.lastYaw = yaw;
 
@@ -212,10 +251,11 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     const baseOrbitSpeed = shouldSlowForPinch ? 0.018 : 0.18;
     frameState.orbitAngle += (baseOrbitSpeed + frameState.spinVelocity) * deltaTime;
 
-    const dampingRate = shouldSlowForPinch ? 9.5 : frameState.activeEdgeSpinDir !== 0 ? 0.4 : 1.65;
+    const dampingRate = shouldSlowForPinch ? 9.5 : frameState.activeSwirlDir !== 0 ? 0.45 : 1.7;
     frameState.spinVelocity *= Math.exp(-deltaTime * dampingRate);
     if (Math.abs(frameState.spinVelocity) < 0.006) frameState.spinVelocity = 0;
   } else {
+    swirlSamplesRef.current = [];
     frameState.lastYaw = yaw;
     frameState.spinVelocity *= Math.exp(-deltaTime * 4);
   }
@@ -225,6 +265,53 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
 
   const cursorScreenX = gestureState.cursorX * width;
   const cursorScreenY = gestureState.cursorY * height;
+
+  // Keep live target updated for the 60/120Hz GPU cursor follower
+  cursorTargetRef.current = {
+    x: cursorScreenX,
+    y: cursorScreenY,
+    active: gestureState.hasHand,
+  };
+
+  useEffect(() => {
+    if (!gestureState.hasHand) {
+      cursorRenderPosRef.current.initialized = false;
+      return;
+    }
+
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const tickCursor = (ts: number) => {
+      const target = cursorTargetRef.current;
+      const el = cursorDomRef.current;
+      if (!target.active) return;
+
+      const dt = Math.min(0.05, Math.max(0.004, (ts - lastTs) / 1000));
+      lastTs = ts;
+
+      const pos = cursorRenderPosRef.current;
+      if (!pos.initialized) {
+        pos.x = target.x;
+        pos.y = target.y;
+        pos.initialized = true;
+      } else {
+        // Silky, linear 60/120Hz exponential follow (zero CSS transition stutter, zero rubbery jump!)
+        const factor = 1 - Math.exp(-dt * 28);
+        pos.x += (target.x - pos.x) * factor;
+        pos.y += (target.y - pos.y) * factor;
+      }
+
+      if (el) {
+        el.style.transform = `translate3d(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      }
+
+      rafId = window.requestAnimationFrame(tickCursor);
+    };
+
+    rafId = window.requestAnimationFrame(tickCursor);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [gestureState.hasHand]);
 
   // Build deterministic, organic non-uniform 3D orbits (scales cleanly for 5, 10, 20+ photos!)
   const photoIds = `v2:${photos.map((photo) => photo.id).join('|')}`;
@@ -528,25 +615,22 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       className="absolute inset-0 pointer-events-none overflow-hidden select-none"
       style={{ perspective: '1200px' }}
     >
-      {/* Subtle Golden Directional Glow when holding hand in Left/Right Continuous Spin Zone */}
-      {photosReady && !isPhotoOpen && frameState.activeEdgeSpinDir !== 0 && (
-        <div
-          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-30 flex items-center gap-1 rounded-full border border-amber-200/35 bg-black/45 px-3 py-1.5 text-amber-200/90 backdrop-blur-sm shadow-[0_0_24px_rgba(251,191,36,0.35)] transition-opacity duration-200 ${frameState.activeEdgeSpinDir < 0 ? 'left-4' : 'right-4'
-            }`}
-        >
-          <span className="text-sm font-light tracking-widest">
-            {frameState.activeEdgeSpinDir < 0 ? '‹‹' : '››'}
+      {/* Subtle Golden Circular Swirl Indicator ONLY when actively swirling open hand in a circle */}
+      {photosReady && !isPhotoOpen && frameState.activeSwirlDir !== 0 && (
+        <div className="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-full border border-amber-200/35 bg-black/45 px-3 py-1 text-amber-200/90 backdrop-blur-sm shadow-[0_0_20px_rgba(251,191,36,0.3)] transition-opacity duration-200">
+          <span className="text-sm leading-none">
+            {frameState.activeSwirlDir > 0 ? '↻' : '↺'}
           </span>
         </div>
       )}
 
-      {/* Borderless Luxury Glowing SVG Hand Cursor (GPU translate3d for silky high-DPI tracking!) */}
+      {/* Borderless Luxury Glowing SVG Hand Cursor (Pure 60/120Hz GPU RAF follower — zero stutter!) */}
       {gestureState.hasHand && (
         <div
+          ref={cursorDomRef}
           className="absolute left-0 top-0 pointer-events-none z-40"
           style={{
-            transform: `translate3d(${cursorScreenX.toFixed(1)}px, ${cursorScreenY.toFixed(1)}px, 0) translate(-50%, -50%)`,
-            transition: 'transform 52ms linear',
+            transform: `translate3d(${(cursorRenderPosRef.current.initialized ? cursorRenderPosRef.current.x : cursorScreenX).toFixed(1)}px, ${(cursorRenderPosRef.current.initialized ? cursorRenderPosRef.current.y : cursorScreenY).toFixed(1)}px, 0) translate(-50%, -50%)`,
             willChange: 'transform',
           }}
         >

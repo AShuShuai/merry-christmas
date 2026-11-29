@@ -358,26 +358,27 @@ class HandTrackerEngine {
     }
     const closingDrop = this.pinchPeakDistance - normalizedPinchDistance;
 
-    // High-DPI Ergonomic Active-Zone Mapping:
-    // Balanced 52/48 index-thumb midpoint cancels out index-down + thumb-up vertical dip during a pinch snap!
-    const rawMirrorX = 1 - (indexTip.x * 0.52 + thumb.x * 0.48);
-    const rawMirrorY = indexTip.y * 0.52 + thumb.y * 0.48;
-    const rawCursorX = clamp01((rawMirrorX - 0.21) / 0.58);
-    const rawCursorY = clamp01((rawMirrorY - 0.18) / 0.64);
+    // Rock-Steady Anatomical Cursor Anchor (index knuckle 65% + middle knuckle 35%):
+    // Moves 1:1 with your hand and stays 100% STILL when opening/closing thumb & index to pinch (zero jump / zero dip!)
+    const rawMirrorX = 1 - (landmarks[5].x * 0.65 + landmarks[9].x * 0.35);
+    const rawMirrorY = landmarks[5].y * 0.65 + landmarks[9].y * 0.35;
+    // Natural comfortable ergonomic active zone [0.16..0.84] x [0.15..0.85]
+    const rawCursorX = clamp01((rawMirrorX - 0.16) / 0.68);
+    const rawCursorY = clamp01((rawMirrorY - 0.15) / 0.70);
 
-    // One-Euro Style Velocity-Adaptive Filter + Anti-Snap-Tremor Stabilization:
-    // Slightly steadies the cursor during the exact 80ms pinch snap so fingers closing never yank cursor off the gift!
+    // Clean, predictable linear smoothing (no rubbery speed-jumps!)
     if (this.smoothCursorX === null || this.smoothCursorY === null) {
       this.smoothCursorX = rawCursorX;
       this.smoothCursorY = rawCursorY;
     } else {
-      const moveSpeed = Math.hypot(rawCursorX - this.smoothCursorX, rawCursorY - this.smoothCursorY);
-      let adaptiveAlpha = Math.max(0.24, Math.min(0.88, 0.24 + moveSpeed * 11.5));
-      if (closingDrop > 0.06 && normalizedPinchDistance < 0.48 && moveSpeed < 0.08) {
-        adaptiveAlpha *= 0.45;
+      const dx = rawCursorX - this.smoothCursorX;
+      const dy = rawCursorY - this.smoothCursorY;
+      // Tiny micro-jitter deadzone (< 0.0018) keeps cursor rock-solid when aiming still
+      if (Math.hypot(dx, dy) > 0.0018) {
+        const smoothAlpha = 0.48;
+        this.smoothCursorX += dx * smoothAlpha;
+        this.smoothCursorY += dy * smoothAlpha;
       }
-      this.smoothCursorX += (rawCursorX - this.smoothCursorX) * adaptiveAlpha;
-      this.smoothCursorY += (rawCursorY - this.smoothCursorY) * adaptiveAlpha;
     }
     const cursorX = this.smoothCursorX;
     const cursorY = this.smoothCursorY;

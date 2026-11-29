@@ -96,12 +96,18 @@ const ChristmasScene = React.memo<ChristmasSceneProps>(({
         ref={canvasRef}
         settings={settings}
         gestureDeltaX={
-          gestureState.hasHand && !gestureState.isPinchReady && !gestureState.isPinching
+          settings.treeState === 'formed' &&
+          gestureState.hasHand &&
+          !gestureState.isPinchReady &&
+          !gestureState.isPinching
             ? gestureState.deltaX
             : 0
         }
         gestureDeltaY={
-          gestureState.hasHand && !gestureState.isPinchReady && !gestureState.isPinching
+          settings.treeState === 'formed' &&
+          gestureState.hasHand &&
+          !gestureState.isPinchReady &&
+          !gestureState.isPinching
             ? gestureState.deltaY
             : 0
         }
