@@ -401,31 +401,28 @@ class HandTrackerEngine {
       otherFingersAverage < 0.22 &&
       indexReach < 1.18;
 
-    // FLAT OPEN HAND GUARD:
-    // When all 4 fingers are straight & open (especially a straight index > 0.80!), rotating/tilting the open palm
-    // NEVER false-triggers a pinch (a real pinch naturally bends the index finger below 0.80 toward the thumb!).
-    const isFlatOpenHand =
-      extensions[0] > 0.80 &&
-      otherFingersAverage > 0.70 &&
-      normalizedPinchDistance > 0.24;
+    // Guard ONLY against accidental pinch-click if a flat hand turns 90° edge-on in 2D (NEVER blocks pinch_ready!)
+    const isStrictFlatOpen =
+      extensions[0] > 0.85 &&
+      otherFingersAverage > 0.75 &&
+      normalizedPinchDistance > 0.21;
 
-    // STAGE 3: ACTUAL PINCH ACTION — triggers ONLY on genuine fingertip touch (NEVER while merely shaping pinch_ready!)
+    // STAGE 3: ACTUAL PINCH ACTION — triggers ONLY when thumb & index fingertips actually touch!
     // - Tight physical touch (< 0.21): immediate 1-frame trigger
-    // - Firm physical touch (< 0.25): 2-frame confirm (~88ms) so moving from open_palm -> pinch_ready NEVER false-fires!
-    // - Wide safe pinch_ready buffer (0.25 .. 0.68): slows card smoothly without opening!
-    const isDirectPinchContact = normalizedPinchDistance < 0.21 && !tightFist && !isFlatOpenHand;
-    const pinchContactCandidate = normalizedPinchDistance < 0.25 && !tightFist && !isFlatOpenHand;
+    // - Firm physical touch (< 0.25): 2-frame confirm (~88ms)
+    const isDirectPinchContact = normalizedPinchDistance < 0.21 && !tightFist;
+    const pinchContactCandidate = normalizedPinchDistance < 0.25 && !tightFist && !isStrictFlatOpen;
     const isFist = tightFist && !isDirectPinchContact;
 
-    if (isFist || isFlatOpenHand) {
+    if (isFist || isStrictFlatOpen) {
       this.isPinching = false;
       this.pinchLastStrictTime = 0;
       this.pinchStartFrames = 0;
     } else if (this.isPinching) {
       if (pinchContactCandidate) this.pinchLastStrictTime = nowMs;
-      // Crisp immediate release back into pinch_ready as soon as fingertips separate past 0.31!
+      // Crisp immediate release back into pinch_ready as soon as fingertips separate past 0.30!
       const remainsPinched =
-        normalizedPinchDistance < 0.31 &&
+        normalizedPinchDistance < 0.30 &&
         !tightFist &&
         nowMs - this.pinchLastStrictTime <= 140;
       if (!remainsPinched) {
@@ -442,21 +439,19 @@ class HandTrackerEngine {
     }
     const isPinching = this.isPinching;
 
-    // STAGE 2: PINCH-READY POSE ("mano a forma di pizzico" — index & thumb curved toward each other, NOT flat open!)
+    // STAGE 2: PINCH-READY POSE ("gesto di pizzico pronto" — thumb & index brought close together, NOT touching yet!)
+    // Clean, dedicated band (0.25 .. 0.68) that works even when middle/ring/pinky are extended!
     const isPinchReady =
       !isFist &&
       !isPinching &&
-      !isFlatOpenHand &&
-      (normalizedPinchDistance < 0.66 ||
-        (normalizedPinchDistance < 0.76 && extensions[0] < 0.78));
+      (normalizedPinchDistance < 0.68 ||
+        (normalizedPinchDistance < 0.78 && extensions[0] < 0.78));
 
     let gesture: HandGestureState['gesture'] = 'move';
     if (isFist) {
       gesture = 'fist';
     } else if (isPinching) {
       gesture = 'pinch';
-    } else if (isFlatOpenHand) {
-      gesture = 'open_palm';
     } else if (isPinchReady) {
       gesture = 'pinch_ready';
     } else if (extensions.every((extension) => extension > 0.45)) {
