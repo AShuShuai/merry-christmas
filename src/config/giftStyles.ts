@@ -64,6 +64,7 @@ export const SECRET_GIFT_STYLES: SecretGiftStyle[] = [
 ];
 
 export function getSecretGiftStyle(index: number): SecretGiftStyle {
-  const safeIdx = ((index % SECRET_GIFT_STYLES.length) + SECRET_GIFT_STYLES.length) % SECRET_GIFT_STYLES.length;
-  return SECRET_GIFT_STYLES[safeIdx];
+  const safeNum = Number.isFinite(index) ? Math.floor(index) : 0;
+  const safeIdx = ((safeNum % SECRET_GIFT_STYLES.length) + SECRET_GIFT_STYLES.length) % SECRET_GIFT_STYLES.length;
+  return SECRET_GIFT_STYLES[safeIdx] ?? SECRET_GIFT_STYLES[0];
 }

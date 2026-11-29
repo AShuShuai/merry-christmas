@@ -104,6 +104,10 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   });
 
   const frameState = frameStateRef.current;
+  // HMR-safe initialization for newly added ref fields
+  if (typeof frameState.portraitSettledElapsed !== 'number') frameState.portraitSettledElapsed = 0;
+  if (typeof frameState.hideFade !== 'number') frameState.hideFade = 0;
+
   const now = performance.now();
   const deltaTime = Math.min(0.05, Math.max(0, (now - frameState.lastTime) / 1000));
   frameState.lastTime = now;
@@ -215,7 +219,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   const cursorScreenY = gestureState.cursorY * height;
 
   // Build deterministic, organic non-uniform 3D orbits (scales cleanly for 5, 10, 20+ photos!)
-  const photoIds = photos.map((photo) => photo.id).join('|');
+  const photoIds = `v2:${photos.map((photo) => photo.id).join('|')}`;
   if (photoIdsRef.current !== photoIds) {
     const metas = new Map<string, OrbitMeta>();
     const count = Math.max(1, photos.length);
