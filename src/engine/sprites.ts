@@ -86,6 +86,113 @@ export function makeDiamondStarSprite(size: number = 64): HTMLCanvasElement {
   return cv;
 }
 
+export function makeGoldenDiamondSprite(size: number = 64): HTMLCanvasElement {
+  const cv = document.createElement('canvas');
+  cv.width = size;
+  cv.height = size;
+  const g = cv.getContext('2d');
+  if (!g) return cv;
+
+  const half = size / 2;
+  const grad = g.createRadialGradient(half, half, 0, half, half, half * 0.52);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.24, 'rgba(255,244,196,0.96)');
+  grad.addColorStop(0.58, 'rgba(255,204,92,0.45)');
+  grad.addColorStop(1, 'rgba(245,158,11,0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(half, half, half * 0.52, 0, Math.PI * 2);
+  g.fill();
+
+  const drawRay = (angle: number, lenMult: number, widthMult: number, alpha: number) => {
+    g.save();
+    g.translate(half, half);
+    g.rotate(angle);
+    const len = half * lenMult;
+    const rayGrad = g.createLinearGradient(0, 0, len, 0);
+    rayGrad.addColorStop(0, `rgba(255,252,235,${alpha})`);
+    rayGrad.addColorStop(0.32, `rgba(255,216,120,${alpha * 0.68})`);
+    rayGrad.addColorStop(0.75, `rgba(245,175,65,${alpha * 0.2})`);
+    rayGrad.addColorStop(1, 'rgba(245,158,11,0)');
+    g.fillStyle = rayGrad;
+    g.beginPath();
+    g.moveTo(0, -half * widthMult);
+    g.lineTo(len, 0);
+    g.lineTo(0, half * widthMult);
+    g.closePath();
+    g.fill();
+    g.restore();
+  };
+
+  // Primary 4-point warm golden star rays
+  for (let k = 0; k < 4; k++) {
+    drawRay((k * Math.PI) / 2, 0.96, 0.085, 0.96);
+  }
+  // Delicate secondary 45° micro-glints for luxury jewel sparkle
+  for (let k = 0; k < 4; k++) {
+    drawRay((k * Math.PI) / 2 + Math.PI / 4, 0.52, 0.05, 0.55);
+  }
+
+  return cv;
+}
+
+export function makeBokehEmberSprite(rgb: ColorRGB, size: number = 64): HTMLCanvasElement {
+  const cv = document.createElement('canvas');
+  cv.width = size;
+  cv.height = size;
+  const g = cv.getContext('2d');
+  if (!g) return cv;
+
+  const half = size / 2;
+  // Dreamy out-of-focus cinematic bokeh orb (soft translucent center + delicate luminous rim!)
+  const grad = g.createRadialGradient(half, half, 0, half, half, half * 0.92);
+  grad.addColorStop(0, `rgba(255,255,255,0.42)`);
+  grad.addColorStop(0.42, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.28)`);
+  grad.addColorStop(0.70, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.48)`);
+  grad.addColorStop(0.84, `rgba(255,248,220,0.22)`);
+  grad.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(half, half, half * 0.92, 0, Math.PI * 2);
+  g.fill();
+
+  return cv;
+}
+
+export function makeSunburstRaysSprite(size: number = 256): HTMLCanvasElement {
+  const cv = document.createElement('canvas');
+  cv.width = size;
+  cv.height = size;
+  const g = cv.getContext('2d');
+  if (!g) return cv;
+
+  const half = size / 2;
+  const rayCount = 12;
+  for (let i = 0; i < rayCount; i++) {
+    const angle = (i / rayCount) * Math.PI * 2;
+    const isMajor = i % 2 === 0;
+    const len = half * (isMajor ? 0.98 : 0.72);
+    const spread = isMajor ? 0.11 : 0.075;
+    g.save();
+    g.translate(half, half);
+    g.rotate(angle);
+    const rg = g.createLinearGradient(0, 0, len, 0);
+    rg.addColorStop(0, isMajor ? 'rgba(255,252,238,0.48)' : 'rgba(255,236,178,0.32)');
+    rg.addColorStop(0.35, isMajor ? 'rgba(255,214,120,0.20)' : 'rgba(255,204,102,0.12)');
+    rg.addColorStop(1, 'rgba(255,190,90,0)');
+    g.fillStyle = rg;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(len, -len * spread);
+    g.lineTo(len, len * spread);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+
+  return cv;
+}
+
 export function generateSprites(palette: ColorRGB[]): HTMLCanvasElement[] {
   return palette.map((color) => makeSprite(color));
 }

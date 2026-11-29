@@ -11,7 +11,15 @@ import {
   BurstParticle,
 } from '../types';
 import { THEMES } from '../config/themes';
-import { generateSprites, makeSprite, makeStarlightSprite, makeDiamondStarSprite } from '../engine/sprites';
+import {
+  generateSprites,
+  makeSprite,
+  makeStarlightSprite,
+  makeDiamondStarSprite,
+  makeGoldenDiamondSprite,
+  makeBokehEmberSprite,
+  makeSunburstRaysSprite,
+} from '../engine/sprites';
 import { createProjector } from '../engine/projection';
 import { processPortraitImage } from '../engine/portraitProcessor';
 import type { PortraitTargets } from '../engine/portraitProcessor';
@@ -679,6 +687,10 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
   const rubySparkSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const emeraldSparkSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const diamondStarSpriteRef = useRef<HTMLCanvasElement | null>(null);
+  const goldenDiamondSpriteRef = useRef<HTMLCanvasElement | null>(null);
+  const goldBokehSpriteRef = useRef<HTMLCanvasElement | null>(null);
+  const emeraldBokehSpriteRef = useRef<HTMLCanvasElement | null>(null);
+  const starburstRaysSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const supernovaSpriteRef = useRef<HTMLCanvasElement | null>(null);
 
   // Time & Intro tracking
@@ -874,6 +886,12 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
     rubySparkSpriteRef.current = makeSprite([239, 72, 72], 64);
     emeraldSparkSpriteRef.current = makeSprite([34, 197, 94], 64);
     diamondStarSpriteRef.current = makeDiamondStarSprite(64);
+    goldenDiamondSpriteRef.current = makeGoldenDiamondSprite(64);
+    goldBokehSpriteRef.current = makeBokehEmberSprite([255, 214, 118], 64);
+    emeraldBokehSpriteRef.current = makeBokehEmberSprite([62, 224, 146], 64);
+    if (!starburstRaysSpriteRef.current) {
+      starburstRaysSpriteRef.current = makeSunburstRaysSprite(256);
+    }
     if (!supernovaSpriteRef.current) {
       const sCv = document.createElement('canvas');
       sCv.width = 256;
@@ -1105,8 +1123,9 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
 
       const hasPortrait = portraitTargetsRef.current !== null;
       const targetScatter = frameSettings.treeState === 'dispersed' && hasPortrait ? 1 : 0;
-      // Epic Big Bang cinema pacing: ~1.95s opening (charge -> Big Bang -> zero-G hang -> reform), ~1.45s closing
-      const morphDuration = targetScatter > scatterRef.current ? 1.95 : 1.45;
+      // Cinematic pacing: ~2.15s opening (charge -> spiral supernova -> zero-G shimmer -> portrait sculpt),
+      // ~1.85s closing (ethereal dissolve -> bottom-to-top helical tree weave -> festive awakening glow!)
+      const morphDuration = targetScatter > scatterRef.current ? 2.15 : 1.85;
       const maxDelta = dt / morphDuration;
       const diffScatter = targetScatter - scatterRef.current;
       if (Math.abs(diffScatter) <= maxDelta) {
@@ -1264,64 +1283,148 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       const isClosing = frameSettings.treeState === 'formed' || targetScatter === 0;
       const isMorphing = hasPortrait && portraitProgress > 0.005 && portraitProgress < 0.995;
 
-      // 4a. BIG BANG SUPERNOVA FLASH & EXPANDING SHOCKWAVE RINGS (zero shadowBlur!)
+      // 4a. CINEMATIC SUPERNOVA (OPENING) & FESTIVE TREE AWAKENING (REUNION) — zero shadowBlur!
       if (isMorphing) {
-        // Core Singularity Charge & Supernova Detonation Flash (peaks right at t = 0.18!)
         const supernovaSprite = supernovaSpriteRef.current;
-        if (supernovaSprite && portraitProgress > 0.03 && portraitProgress < 0.48) {
-          let flashIntensity = 0;
-          let flashRadius = minDim * 0.15;
-          if (portraitProgress < 0.18) {
-            // Singularity charging inward
-            const u = (portraitProgress - 0.03) / 0.15;
-            flashIntensity = u * u * 0.75;
-            flashRadius = minDim * (0.28 - 0.16 * u);
-          } else {
-            // Blazing Big Bang detonation bloom!
-            const u = (portraitProgress - 0.18) / 0.30;
-            flashIntensity = Math.pow(1 - u, 2.0) * 0.95;
-            flashRadius = minDim * (0.12 + 0.62 * (1 - Math.pow(1 - u, 2.5)));
+        const raysSprite = starburstRaysSpriteRef.current;
+
+        if (!isClosing) {
+          // OPENING EXPLOSION: Singularity charge -> Rotating golden sunburst corona -> Triple harmonic shockwave!
+          if (supernovaSprite && portraitProgress > 0.02 && portraitProgress < 0.54) {
+            let flashIntensity = 0;
+            let flashRadius = minDim * 0.16;
+            if (portraitProgress < 0.16) {
+              const u = (portraitProgress - 0.02) / 0.14;
+              flashIntensity = u * u * 0.80;
+              flashRadius = minDim * (0.28 - 0.17 * u);
+            } else {
+              const u = (portraitProgress - 0.16) / 0.38;
+              flashIntensity = Math.pow(1 - u, 2.2) * 0.96;
+              flashRadius = minDim * (0.11 + 0.68 * (1 - Math.pow(1 - u, 2.7)));
+            }
+            if (flashIntensity > 0.01) {
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              ctx.globalAlpha = Math.min(0.95, flashIntensity);
+              ctx.drawImage(
+                supernovaSprite,
+                centerX - flashRadius,
+                centerY - flashRadius,
+                flashRadius * 2,
+                flashRadius * 2
+              );
+              ctx.restore();
+            }
           }
-          if (flashIntensity > 0.01) {
+
+          // Rotating 12-ray golden celestial sunburst right at detonation (1 single GPU drawImage!)
+          if (raysSprite && portraitProgress > 0.08 && portraitProgress < 0.58) {
+            const rayT = (portraitProgress - 0.08) / 0.50;
+            const rayAlpha = Math.sin(Math.min(1, rayT * 1.45) * Math.PI) * Math.pow(1 - rayT, 1.35) * 0.72;
+            const rayR = minDim * (0.14 + 0.58 * (1 - Math.pow(1 - rayT, 2.4)));
+            if (rayAlpha > 0.01) {
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              ctx.globalAlpha = Math.min(0.78, rayAlpha);
+              ctx.translate(centerX, centerY);
+              ctx.rotate(rayT * 0.42 + 0.12);
+              ctx.drawImage(raysSprite, -rayR, -rayR, rayR * 2, rayR * 2);
+              ctx.restore();
+            }
+          }
+
+          // Triple Harmonic Big Bang Shockwave Rings ripping outward cleanly (0.14 -> 0.74)
+          if (portraitProgress > 0.14 && portraitProgress < 0.74) {
+            const waveT = (portraitProgress - 0.14) / 0.60;
+            const ringAlpha = Math.pow(1 - waveT, 1.55) * Math.min(1, waveT * 8) * 0.46;
+            const baseR = maxDim * (0.04 + 0.66 * (1 - Math.pow(1 - waveT, 2.9)));
+
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
-            ctx.globalAlpha = Math.min(0.95, flashIntensity);
-            ctx.drawImage(
-              supernovaSprite,
-              centerX - flashRadius,
-              centerY - flashRadius,
-              flashRadius * 2,
-              flashRadius * 2
-            );
+            // Soft warm golden shockwave halo
+            ctx.strokeStyle = `rgba(255, 206, 112, ${(ringAlpha * 0.36).toFixed(3)})`;
+            ctx.lineWidth = Math.max(2.5, 13 * (1 - waveT * 0.78));
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, baseR, 0, TAU);
+            ctx.stroke();
+
+            // Crisp champagne-gold shockwave crest
+            ctx.strokeStyle = `rgba(255, 232, 165, ${(ringAlpha * 0.90).toFixed(3)})`;
+            ctx.lineWidth = Math.max(1.0, 4.2 * (1 - waveT * 0.8));
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, baseR, 0, TAU);
+            ctx.stroke();
+
+            // Trailing pearlescent-white inner harmonic ring
+            if (waveT > 0.04) {
+              const innerR = baseR * 0.72;
+              ctx.strokeStyle = `rgba(255, 255, 255, ${(ringAlpha * 0.68).toFixed(3)})`;
+              ctx.lineWidth = Math.max(0.8, 2.0 * (1 - waveT * 0.75));
+              ctx.beginPath();
+              ctx.arc(centerX, centerY, innerR, 0, TAU);
+              ctx.stroke();
+            }
             ctx.restore();
           }
-        }
+        } else {
+          // CLOSING REUNION (Portrait -> Tree):
+          // Phase 1: Soft ethereal release halo as portrait lifts into festive spiral
+          // Phase 3: Warm golden-emerald Tree Awakening bloom & ripple as the helical tree locks together!
+          const closeGlobal = 1 - portraitProgress;
 
-        // Twin Big Bang Shockwave Rings ripping outward across the screen (0.16 -> 0.72)
-        if (portraitProgress > 0.15 && portraitProgress < 0.74) {
-          const waveT = (portraitProgress - 0.15) / 0.59;
-          const ringAlpha = Math.pow(1 - waveT, 1.5) * Math.min(1, waveT * 7) * 0.42;
-          const baseR = maxDim * (0.04 + 0.64 * (1 - Math.pow(1 - waveT, 2.8)));
-
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          // Outer golden shockwave rim
-          ctx.strokeStyle = `rgba(255, 224, 145, ${(ringAlpha * 0.85).toFixed(3)})`;
-          ctx.lineWidth = Math.max(1.2, 6.5 * (1 - waveT * 0.8));
-          ctx.beginPath();
-          ctx.arc(centerX, centerY, baseR, 0, TAU);
-          ctx.stroke();
-
-          // Secondary crisp white harmonic ring trailing slightly behind
-          if (waveT > 0.05) {
-            const innerR = baseR * 0.74;
-            ctx.strokeStyle = `rgba(255, 255, 255, ${(ringAlpha * 0.7).toFixed(3)})`;
-            ctx.lineWidth = Math.max(0.8, 2.4 * (1 - waveT * 0.7));
-            ctx.beginPath();
-            ctx.arc(centerX, centerY, innerR, 0, TAU);
-            ctx.stroke();
+          if (supernovaSprite && closeGlobal > 0.03 && closeGlobal < 0.42) {
+            const relT = (closeGlobal - 0.03) / 0.39;
+            const relAlpha = Math.sin(relT * Math.PI) * 0.42;
+            const relR = minDim * (0.14 + 0.28 * relT);
+            if (relAlpha > 0.01) {
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              ctx.globalAlpha = relAlpha;
+              ctx.drawImage(supernovaSprite, centerX - relR, centerY - relR, relR * 2, relR * 2);
+              ctx.restore();
+            }
           }
-          ctx.restore();
+
+          // Festive Tree Awakening Sunburst & Ripple Ring as the spiral reaches the golden star crown (0.64 -> 0.995)
+          if (closeGlobal > 0.64 && closeGlobal < 0.995) {
+            const wakeT = (closeGlobal - 0.64) / 0.355;
+            const wakeEnv = Math.sin(wakeT * Math.PI);
+            const wakeY = h * 0.48 - wakeT * h * 0.06; // rises gently up the tree spine toward the star!
+
+            if (supernovaSprite) {
+              const wakeR = minDim * (0.16 + 0.36 * Math.sin(wakeT * Math.PI * 0.75));
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              ctx.globalAlpha = wakeEnv * 0.56;
+              ctx.drawImage(supernovaSprite, centerX - wakeR, wakeY - wakeR, wakeR * 2, wakeR * 2);
+              ctx.restore();
+            }
+
+            if (raysSprite) {
+              const rayR = minDim * (0.14 + 0.34 * wakeT);
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              ctx.globalAlpha = wakeEnv * 0.46;
+              ctx.translate(centerX, wakeY);
+              ctx.rotate(-wakeT * 0.36);
+              ctx.drawImage(raysSprite, -rayR, -rayR, rayR * 2, rayR * 2);
+              ctx.restore();
+            }
+
+            // Delicate golden awakening harmonic ring expanding around the newly woven tree
+            const ringR = minDim * (0.08 + 0.48 * (1 - Math.pow(1 - wakeT, 2.2)));
+            const ringAlpha = Math.pow(1 - wakeT, 1.3) * Math.min(1, wakeT * 6) * 0.38;
+            if (ringAlpha > 0.008) {
+              ctx.save();
+              ctx.globalCompositeOperation = 'lighter';
+              ctx.strokeStyle = `rgba(255, 226, 146, ${(ringAlpha * 0.9).toFixed(3)})`;
+              ctx.lineWidth = Math.max(1.0, 4.2 * (1 - wakeT * 0.7));
+              ctx.beginPath();
+              ctx.arc(centerX, wakeY, ringR, 0, TAU);
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
         }
       }
 
@@ -1481,7 +1584,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         );
       }
 
-      // 5. Unified Color-Morphing Particles — BIG BANG EXPLOSION -> ZERO-G STARFIELD -> FACE REFORMATION
+      // 5. Unified Color-Morphing Particles — SPIRAL GALAXY EXPLOSION <-> HELICAL TREE REUNION
       ctx.globalCompositeOperation = 'lighter';
       const pts = treePointsRef.current;
       const tempPts = tempStarPointsRef.current;
@@ -1492,17 +1595,25 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       const rubySparkSprite = rubySparkSpriteRef.current || sprites[0];
       const emeraldSparkSprite = emeraldSparkSpriteRef.current || sprites[0];
       const diamondStarSprite = diamondStarSpriteRef.current;
+      const goldenDiamondSprite = goldenDiamondSpriteRef.current || diamondStarSprite;
+      const goldBokehSprite = goldBokehSpriteRef.current || goldSparkSprite;
+      const emeraldBokehSprite = emeraldBokehSpriteRef.current || emeraldSparkSprite;
 
-      const tempReturnFactor = isClosing ? Math.max(0, (portraitProgress - 0.28) / 0.72) : 1.0;
+      const tempReturnFactor = isClosing ? Math.max(0, (portraitProgress - 0.32) / 0.68) : 1.0;
 
       const isPurePortrait = portraitProgress >= 0.995;
       const isPureTree = portraitProgress <= 0.005;
       const gathering = (1 - intro) * minDim * 0.045;
       const hasHDPortraitBase = Boolean(renderedPortrait);
+      const closeGlobal = 1 - portraitProgress;
 
-      // Batched comet trails for both outward Big Bang blast & inward reformation!
-      const blastComets: number[] = [];
-      const reformComets: number[] = [];
+      // Batched GPU luminous comet ribbons (0 per-particle stroke calls!):
+      // - goldComets: blazing champagne-gold trails (explosion blast + helical reunion ribbons)
+      // - emeraldComets: festive emerald/gold swirling streams during tree reunion
+      // - whiteComets: delicate pearlescent starlight ribbons sculpting Chiara's portrait
+      const goldComets: number[] = [];
+      const emeraldComets: number[] = [];
+      const whiteComets: number[] = [];
 
       const renderParticle = (pt: TreePoint, idx: number, isTemp: boolean) => {
         if (isTemp && isClosing && tempReturnFactor <= 0.005) {
@@ -1511,21 +1622,32 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
 
         const priority = pt.portraitPriority || 2;
 
-        // Slight per-particle jitter so the Big Bang feels organic rather than a rigid shell
+        // Per-particle organic stagger:
+        // - Opening: layered radial wave peeling outward from the tree heart
+        // - Closing: majestic bottom-to-top helical wave weaving the tree from base up to the golden star!
         let localP = portraitProgress;
+        let localClose = closeGlobal;
         if (isMorphing) {
-          const microStagger = ((pt.phase * 0.3183) % 1) * 0.08 + pt.t * 0.04; // 0..0.12
-          const span = 1 - microStagger;
-          localP = Math.max(0, Math.min(1, (portraitProgress - microStagger * 0.5) / span));
+          if (isClosing) {
+            const closeStagger = pt.t * 0.16 + ((pt.phase * 0.3183) % 1) * 0.06; // 0..0.22
+            const closeSpan = 1 - closeStagger * 0.62;
+            localClose = Math.max(0, Math.min(1, (closeGlobal - closeStagger * 0.38) / closeSpan));
+            localP = 1 - localClose;
+          } else {
+            const openStagger = ((pt.phase * 0.3183) % 1) * 0.09 + pt.t * 0.05; // 0..0.14
+            const openSpan = 1 - openStagger;
+            localP = Math.max(0, Math.min(1, (portraitProgress - openStagger * 0.5) / openSpan));
+            localClose = 1 - localP;
+          }
         }
 
-        let treeX = 0;
-        let treeY = 0;
+        let treeX = centerX;
+        let treeY = centerY;
         let depth = 0.5;
         let treeSize = 1.0;
 
-        // 3D Tree Projection (completely skipped when settled in pure portrait mode!)
-        if (!isPurePortrait && localP < 0.60) {
+        // 3D Tree Projection (always available during closing reunion & early opening, skipped when pure portrait!)
+        if (!isTemp && !isPurePortrait && (isClosing || localP < 0.62)) {
           const p = particleProjectFrame(pt.x * breathe, pt.y, pt.z * breathe);
           const px = centerX + (p.x - centerX) * intro;
           const py = h / 2 + (p.y - h / 2) * intro;
@@ -1547,7 +1669,12 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
 
         let cx = treeX;
         let cy = treeY;
-        let burstEnergy = 0; // peaks during the Big Bang explosion for lens bloom & golden flash
+        let burstEnergy = 0; // peaks during explosion bloom & reunion spiral for jewel flare & bokeh!
+        let lockInSparkle = 0; // crisp bottom-to-top jewel flash right as each tree bough locks in!
+
+        // Visual depth hierarchy during flight (zero extra particles, maximum cinematic depth!):
+        const isHeroDiamond = pt.portraitIsSparkle || idx % 13 === 0;
+        const isBokehEmber = !isTemp && idx % 17 === 3;
 
         // ~17% of tree particles (~300 stars) remain suspended in the cosmic background around Chiara's portrait
         // for atmospheric beauty (upper starlight cosmos + lower festive emerald/gold/ruby horizon mist)!
@@ -1555,7 +1682,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         const bgSlot = Math.floor(idx / 6);
         const bgZone = bgSlot % 10; // 0..4 = upper cosmic white stars, 5..7 = festive lower horizon mist, 8..9 = deep outer bokeh
 
-        // Festive tree sprite for this particle (mixes its original tree color + ruby red ornament accents)
+        // Festive tree sprite for this particle (mixes its original tree color + ruby red + warm gold accents)
         const festiveSprite =
           idx % 7 === 0
             ? rubySparkSprite
@@ -1563,7 +1690,9 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
               ? goldSparkSprite
               : sprites[pt.c] || emeraldSparkSprite;
 
-        // BIG BANG 3-ACT FLIGHT TRAJECTORY
+        // DUAL CINEMATIC CHOREOGRAPHY:
+        // 1) Opening (!isClosing): 5-Arm Spiral Galaxy Explosion -> Zero-G Shimmer -> Flowing Starlight Sculpt
+        // 2) Closing (isClosing):  Ethereal Dissolve -> Festive Gold/Emerald/Ruby Helical Vortex -> Bottom-to-Top Tree Weave!
         if (hasPortrait && !isPureTree && localP > 0.001) {
           let targetX = 0;
           let targetY = 0;
@@ -1577,7 +1706,6 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
             const driftY = Math.cos(time * (0.32 + h1 * 0.3) + pt.phase * 1.3) * (5 + h2 * 6) + sinPitchParallax * bgDepth * 0.9;
 
             if (bgZone < 5) {
-              // Zone A: Upper & flanking starlight cosmos feathering out from Chiara's hair
               const onLeft = bgSlot % 2 === 0;
               const sideX = onLeft
                 ? w * (0.04 + Math.pow(h1, 0.78) * 0.34)
@@ -1586,7 +1714,6 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
               targetX = sideX + driftX;
               targetY = skyY + driftY;
             } else if (bgZone < 8) {
-              // Zone B: Ethereal festive lower-horizon stardust mist flanking her shoulders (emerald/gold left, ruby/amber right)
               const onLeft = bgSlot % 2 === 0;
               const mistX = onLeft
                 ? w * (0.04 + h1 * 0.30)
@@ -1595,7 +1722,6 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
               targetX = mistX + driftX * 1.15;
               targetY = mistY + driftY * 0.7;
             } else {
-              // Zone C: Deep outer perimeter stars across top & sides
               const angle = pt.phase * 2.3 + h1 * TAU;
               const rx = w * (0.36 + h2 * 0.13);
               const ry = h * (0.34 + h1 * 0.12);
@@ -1616,73 +1742,174 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
           if (isPurePortrait || localP >= 0.999) {
             cx = targetX;
             cy = targetY;
+          } else if (isClosing) {
+            // === CHOREOGRAPHY 2: HELICAL FESTIVE TREE REUNION (Portrait -> Tree) ===
+            const armIdx = idx % 5;
+            const hRad = (pt.phase * 1.61803 + pt.t * 2.71828) % 1;
+            const swirlDist = maxDim * (0.14 + 0.36 * Math.pow(hRad, 0.72));
+            const swirlAngle = armIdx * (TAU / 5) + pt.t * 2.35 + ((pt.phase * 1.17) % 1) * 0.85;
+            const swirlX = isBgCosmic ? targetX : centerX + Math.cos(swirlAngle) * swirlDist;
+            const swirlY = isBgCosmic ? targetY : centerY + Math.sin(swirlAngle) * swirlDist * 0.72;
+
+            if (isTemp) {
+              // Extra portrait-only stars lift gracefully outward and evaporate into shimmering golden dust!
+              const u = Math.min(1, localClose / 0.65);
+              const driftEase = 1 - Math.pow(1 - u, 2.2);
+              cx = targetX + (swirlX - targetX) * driftEase * 0.75;
+              cy = targetY + (swirlY - targetY) * driftEase * 0.75 - u * 34;
+              burstEnergy = Math.sin(u * Math.PI) * 0.85;
+            } else if (localClose < 0.30) {
+              // Phase 1: Ethereal dissolve & golden-emerald spiral lift off Chiara's portrait
+              const u = localClose / 0.30;
+              const lift = 1 - Math.pow(1 - u, 2.5);
+              const vx = swirlX - targetX;
+              const vy = swirlY - targetY;
+              const curve = Math.sin(u * Math.PI) * 0.16;
+              cx = targetX + vx * lift - vy * curve;
+              cy = targetY + vy * lift + vx * curve;
+              burstEnergy = 0.25 + 0.65 * Math.sin(u * Math.PI * 0.75);
+
+              if (idx % 4 === 0 && u > 0.12) {
+                const tail = (1 - u * 0.55) * 0.14;
+                goldComets.push(cx, cy, cx - vx * tail, cy - vy * tail);
+              }
+            } else {
+              // Phase 2: Double-Helix Spiraling Convergence wrapping directly into the 3D tree cone!
+              const u = (localClose - 0.30) / 0.70;
+              const env = Math.sin(Math.PI * u);
+
+              const evalHelixPos = (tU: number) => {
+                const tEase = tU * tU * tU * (tU * (tU * 6 - 15) + 10);
+                const bx = swirlX + (treeX - swirlX) * tEase;
+                const by = swirlY + (treeY - swirlY) * tEase;
+                // Smooth decaying spiral around the vertical tree axis (0 at both endpoints -> zero jump!)
+                const helixAng = Math.sin(Math.PI * tU) * (1 - tEase * 0.45) * 1.38;
+                const cosH = Math.cos(helixAng);
+                const sinH = Math.sin(helixAng);
+                const rx = bx - centerX;
+                const ry = by - centerY;
+                return [
+                  centerX + rx * cosH - ry * sinH * 0.55,
+                  centerY + rx * sinH * 0.26 + ry * (0.86 + 0.14 * cosH),
+                ] as const;
+              };
+
+              const [hx, hy] = evalHelixPos(u);
+              cx = hx;
+              cy = hy;
+              burstEnergy = 0.20 + 0.80 * env;
+
+              // Crisp bottom-to-top lock-in sparkle right as this particle snaps onto its pine bough!
+              if (localClose > 0.80 && localClose < 0.985) {
+                lockInSparkle = Math.sin(((localClose - 0.80) / 0.185) * Math.PI);
+              }
+
+              // Flowing curved tangent ribbons (gold + emerald festive streams!)
+              if (env > 0.14 && idx % 3 === 0) {
+                const prevU = Math.max(0, u - 0.055 * (0.45 + 0.55 * env));
+                const [px, py] = evalHelixPos(prevU);
+                if (idx % 6 === 0) {
+                  emeraldComets.push(cx, cy, px, py);
+                } else {
+                  goldComets.push(cx, cy, px, py);
+                }
+              }
+            }
           } else {
-            // Deterministic 360° Big Bang destination spanning the entire viewport!
-            const burstAngle = pt.phase * 3.17 + pt.t * 19.7 + (idx % 13) * 0.48;
-            const frac = (pt.phase * 1.61803 + pt.t * 2.71828) % 1;
-            const burstDist = maxDim * (0.16 + 0.54 * Math.pow(frac, 0.68));
+            // === CHOREOGRAPHY 1: 5-ARM SPIRAL GALAXY EXPLOSION (Tree -> Portrait) ===
+            const hFrac = (pt.phase * 1.61803 + pt.t * 2.71828) % 1;
+            const inSpiralArm = idx % 10 < 7; // 70% form 5 sweeping galaxy arms, 30% rich outer starfield!
+            const armIdx = idx % 5;
+            const burstDist = maxDim * (
+              isHeroDiamond
+                ? 0.26 + 0.46 * Math.pow(hFrac, 0.62)
+                : 0.15 + 0.53 * Math.pow(hFrac, 0.68)
+            );
+            const spiralTwist = (burstDist / maxDim) * 2.35;
+            const burstAngle = inSpiralArm
+              ? armIdx * (TAU / 5) + spiralTwist + ((pt.phase * 0.73) % 1 - 0.5) * 0.62
+              : pt.phase * 3.17 + pt.t * 19.7 + (idx % 13) * 0.48;
             const burstX = isBgCosmic ? targetX : centerX + Math.cos(burstAngle) * burstDist;
             const burstY = isBgCosmic ? targetY : centerY + Math.sin(burstAngle) * burstDist * 0.72;
 
-            // Compressed singularity point right before detonation
-            const chargeX = treeX + (centerX - treeX) * 0.48;
-            const chargeY = treeY + (centerY - treeY) * 0.48;
+            // Compressed singularity point with gentle inward vortex twist right before detonation
+            const rawChargeX = treeX + (centerX - treeX) * 0.52;
+            const rawChargeY = treeY + (centerY - treeY) * 0.52;
+            const cDx = rawChargeX - centerX;
+            const cDy = rawChargeY - centerY;
+            const cCos = Math.cos(0.24);
+            const cSin = Math.sin(0.24);
+            const chargeX = centerX + cDx * cCos - cDy * cSin;
+            const chargeY = centerY + cDx * cSin + cDy * cCos;
 
-            if (localP < 0.16) {
-              // ACT 1: GRAVITATIONAL IMPLOSION (tree pulls inward into glowing singularity!)
-              const u = localP / 0.16;
+            if (localP < 0.15) {
+              // ACT 1: BREATHING VORTEX IMPLOSION (tree draws inward with gentle spiral tension!)
+              const u = localP / 0.15;
               const pull = u * u * (3 - 2 * u);
-              cx = treeX + (chargeX - treeX) * pull;
-              cy = treeY + (chargeY - treeY) * pull;
-              burstEnergy = u * 0.45;
-            } else if (localP < 0.54) {
-              // ACT 2: THE BIG BANG EXPLOSION! (fast outward radial blast -> zero-gravity starfield hang!)
-              const u = (localP - 0.16) / 0.38;
-              const blast = 1 - Math.pow(1 - u, 3.4);
-              const drift = Math.sin(u * Math.PI) * 0.08;
-              const bx = burstX - centerX;
-              const by = burstY - centerY;
-              const rotBurstX = centerX + bx * Math.cos(drift) - by * Math.sin(drift);
-              const rotBurstY = centerY + bx * Math.sin(drift) + by * Math.cos(drift);
+              const twist = pull * 0.24;
+              const cosT = Math.cos(twist);
+              const sinT = Math.sin(twist);
+              const ix = treeX + (rawChargeX - treeX) * pull - centerX;
+              const iy = treeY + (rawChargeY - treeY) * pull - centerY;
+              cx = centerX + ix * cosT - iy * sinT;
+              cy = centerY + ix * sinT + iy * cosT;
+              burstEnergy = u * 0.55;
+            } else if (localP < 0.56) {
+              // ACT 2: 5-ARM SPIRAL SUPERNOVA BLOOM -> ZERO-G STARLIGHT HANG!
+              const u = (localP - 0.15) / 0.41;
+              const evalBlastPos = (tU: number) => {
+                const blast = 1 - Math.pow(1 - tU, 3.6);
+                const drift = Math.sin(tU * Math.PI) * 0.28;
+                const bx = burstX - centerX;
+                const by = burstY - centerY;
+                const rotX = centerX + bx * Math.cos(drift) - by * Math.sin(drift);
+                const rotY = centerY + bx * Math.sin(drift) + by * Math.cos(drift);
+                return [
+                  chargeX + (rotX - chargeX) * blast,
+                  chargeY + (rotY - chargeY) * blast,
+                ] as const;
+              };
 
-              cx = chargeX + (rotBurstX - chargeX) * blast;
-              cy = chargeY + (rotBurstY - chargeY) * blast;
+              const [bxPos, byPos] = evalBlastPos(u);
+              cx = bxPos;
+              cy = byPos;
 
-              const radialSpeed = Math.pow(1 - u, 2.1);
-              burstEnergy = 0.25 + 0.75 * Math.sin(Math.PI * Math.min(1, u * 1.15));
+              const radialSpeed = Math.pow(1 - u, 2.2);
+              burstEnergy = 0.28 + 0.72 * Math.sin(Math.PI * Math.min(1, u * 1.12));
 
-              if (radialSpeed > 0.12 && idx % 3 === 0) {
-                const dirX = rotBurstX - chargeX;
-                const dirY = rotBurstY - chargeY;
-                const streakLen = radialSpeed * (isClosing ? -0.14 : 0.19);
-                blastComets.push(cx, cy, cx - dirX * streakLen, cy - dirY * streakLen);
+              // Flowing curved outward supernova comet ribbons!
+              if (radialSpeed > 0.10 && idx % 3 === 0) {
+                const prevU = Math.max(0, u - 0.065 * radialSpeed);
+                const [px, py] = evalBlastPos(prevU);
+                goldComets.push(cx, cy, px, py);
               }
             } else {
-              // ACT 3: MAGNETIC COSMIC REFORMATION!
-              // Portrait stars swoop inward to sculpt Chiara's face; background stars gently settle in space!
-              const u = (localP - 0.54) / 0.46;
+              // ACT 3: COHERENT MAGNETIC STARLIGHT SCULPTING (smooth unified swirl into Chiara!)
+              const u = (localP - 0.56) / 0.44;
               const ease = u * u * u * (u * (u * 6 - 15) + 10);
               const midCurve = Math.sin(Math.PI * u);
 
               if (isBgCosmic) {
-                // Background particles stay gently suspended right where the Big Bang carried them!
-                cx = targetX + Math.sin(u * Math.PI + pt.phase) * 6;
-                cy = targetY + Math.cos(u * Math.PI + pt.phase) * 4;
+                cx = targetX + Math.sin(u * Math.PI + pt.phase) * 7;
+                cy = targetY + Math.cos(u * Math.PI + pt.phase) * 5;
                 burstEnergy = (1 - u) * 0.35;
               } else {
                 const vx = targetX - burstX;
                 const vy = targetY - burstY;
-                const curveSign = idx % 2 === 0 ? 1 : -1;
-                const curveAmp = midCurve * 0.14 * curveSign;
-
+                // Unified graceful clockwise arc (coherent cosmic stream instead of chaotic criss-crossing!)
+                const curveAmp = midCurve * (0.16 + 0.06 * ((idx % 3) - 1));
                 cx = burstX + vx * ease - vy * curveAmp;
                 cy = burstY + vy * ease + vx * curveAmp;
-                burstEnergy = midCurve * 0.42;
+                burstEnergy = midCurve * 0.48;
 
                 const inwardSpeed = midCurve * midCurve;
-                if (inwardSpeed > 0.18 && idx % 3 === 0) {
-                  const streakLen = inwardSpeed * (isClosing ? -0.11 : 0.12);
-                  reformComets.push(cx, cy, cx - vx * streakLen, cy - vy * streakLen);
+                if (inwardSpeed > 0.16 && idx % 3 === 0) {
+                  const prevU = Math.max(0, u - 0.055 * inwardSpeed);
+                  const prevEase = prevU * prevU * prevU * (prevU * (prevU * 6 - 15) + 10);
+                  const prevCurve = Math.sin(Math.PI * prevU) * (0.16 + 0.06 * ((idx % 3) - 1));
+                  const px = burstX + vx * prevEase - vy * prevCurve;
+                  const py = burstY + vy * prevEase + vx * prevCurve;
+                  whiteComets.push(cx, cy, px, py);
                 }
               }
             }
@@ -1692,14 +1919,14 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         // UNIFIED PARTICLE RENDERING
         const portraitRadius = isBgCosmic
           ? bgZone >= 5 && bgZone < 8
-            ? 0.9 + (pt.phase % 0.85) // Soft festive horizon stardust mist
-            : 0.7 + (pt.phase % 0.95) // Crisp cosmic background stars
+            ? 0.9 + (pt.phase % 0.85)
+            : 0.7 + (pt.phase % 0.95)
           : priority === 1
             ? Math.max(0.6, Math.min(1.1, pt.portraitSize || 0.85))
             : Math.max(0.65, Math.min(1.25, pt.portraitSize || 0.95));
         const treeRadius = Math.max(0.5, treeSize * 0.5);
         const radiusBlend = Math.max(0, Math.min(1, (localP - 0.16) / 0.72));
-        const flightFlareBoost = 1 + 0.85 * burstEnergy;
+        const flightFlareBoost = 1 + 0.95 * burstEnergy + 0.65 * lockInSparkle;
         const radius = (treeRadius * (1 - radiusBlend) + portraitRadius * radiusBlend) * flightFlareBoost;
 
         if (localP <= 0.01) {
@@ -1721,7 +1948,6 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
           if (isBgCosmic) {
             const bgTwinkle = 0.55 + 0.45 * Math.sin(time * (1.4 + (bgSlot % 5) * 0.45) + pt.phase * 2.3);
             if (bgZone >= 5 && bgZone < 8) {
-              // Zone B: Subtle festive emerald/gold (left) & ruby/amber (right) stardust mist flanking her shoulders!
               const onLeft = bgSlot % 2 === 0;
               const mistSprite = onLeft
                 ? bgSlot % 4 === 0
@@ -1735,7 +1961,6 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
               ctx.globalAlpha = mistAlpha;
               ctx.drawImage(mistSprite, cx - drawSize / 2, cy - drawSize / 2, drawSize, drawSize);
             } else {
-              // Zone A & C: Delicate twinkling white cosmos stars + subtle diamond glints
               const starAlpha = 0.28 + 0.52 * bgTwinkle;
               const drawSize = Math.max(2.2, portraitRadius * 2.5);
               ctx.globalAlpha = starAlpha;
@@ -1777,57 +2002,90 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
             }
           }
         } else if (isClosing) {
-          // RETURN BIG BANG (Portrait -> Tree):
-          // RIGHT DURING THE EXPLOSION (before recombining into the tree!), particles ALREADY shift
-          // from white starlight into vibrant Christmas tree colors (emerald green, ruby red, warm gold)!
-          const drawSize = Math.max(2.4, radius * 2.45);
+          // REUNION RENDERING (Portrait -> Helical Festive Tree):
+          // White starlight ignites into radiant champagne gold, emerald & ruby + bokeh embers + lock-in jewel glints!
+          const drawSize = Math.max(2.4, radius * 2.55);
           const tempFadeMult = isTemp ? tempReturnFactor : 1.0;
 
-          // White fades out fast during initial shatter (1.0 -> 0.56)
-          const whiteWeight = Math.max(0, Math.min(1, (localP - 0.56) / 0.38));
-          // Festive Christmas tree colors (green, red, gold) ignite ALREADY during the explosion (0.94 -> 0.50 -> 0.0)!
-          const festiveColorWeight = Math.max(0, Math.min(1, (0.94 - localP) / 0.36));
+          // Dreamy foreground gold/emerald bokeh orbs gliding through the spiral!
+          if (isBokehEmber && localClose > 0.08 && localClose < 0.88) {
+            const bokehEnv = Math.sin(((localClose - 0.08) / 0.80) * Math.PI);
+            const bokehSz = drawSize * (3.2 + 2.2 * burstEnergy);
+            ctx.globalAlpha = Math.min(0.55, bokehEnv * 0.48);
+            ctx.drawImage(
+              idx % 2 === 0 ? goldBokehSprite : emeraldBokehSprite,
+              cx - bokehSz / 2,
+              cy - bokehSz / 2,
+              bokehSz,
+              bokehSz
+            );
+          }
 
+          // White starlight fades cleanly during initial lift (close 0.0 -> 0.36)
+          const whiteWeight = Math.max(0, 1 - localClose / 0.36);
           if (whiteWeight > 0.02) {
-            ctx.globalAlpha = Math.min(0.95, (0.75 + 0.25 * burstEnergy) * whiteWeight * tempFadeMult);
+            ctx.globalAlpha = Math.min(0.95, (0.72 + 0.28 * burstEnergy) * whiteWeight * tempFadeMult);
             ctx.drawImage(starlightSprite, cx - drawSize / 2, cy - drawSize / 2, drawSize, drawSize);
           }
 
+          // Superheated champagne-gold transition shimmer peaks during mid-spiral (close 0.08 -> 0.82)
+          const goldArc = Math.sin(Math.max(0, Math.min(1, (localClose - 0.06) / 0.78)) * Math.PI);
+          if (goldArc > 0.03) {
+            const goldSz = drawSize * (1.15 + 0.45 * burstEnergy);
+            ctx.globalAlpha = Math.min(0.88, goldArc * (0.55 + 0.35 * burstEnergy) * tempFadeMult);
+            ctx.drawImage(goldSparkSprite, cx - goldSz / 2, cy - goldSz / 2, goldSz, goldSz);
+          }
+
+          // Vibrant festive Christmas tree colors (emerald, ruby, warm gold) rise right from the spiral lift!
+          const festiveColorWeight = Math.max(0, Math.min(1, (localClose - 0.06) / 0.34));
           if (!isTemp && festiveColorWeight > 0.02) {
-            const festiveSize = drawSize * (1.0 + 0.32 * burstEnergy);
-            ctx.globalAlpha = Math.min(1, (0.72 + 0.28 * burstEnergy) * pt.fade * festiveColorWeight);
+            const festiveSize = drawSize * (1.0 + 0.28 * burstEnergy);
+            ctx.globalAlpha = Math.min(1, (0.76 + 0.24 * burstEnergy) * pt.fade * festiveColorWeight);
             ctx.drawImage(festiveSprite, cx - festiveSize / 2, cy - festiveSize / 2, festiveSize, festiveSize);
           }
 
-          // Subtle golden sparkle highlights at explosion peak
-          if (diamondStarSprite && localP > 0.28 && localP < 0.78 && (pt.portraitIsSparkle || idx % 16 === 0)) {
-            const flareSize = drawSize * (1.6 + 0.9 * burstEnergy);
-            ctx.globalAlpha = Math.min(0.85, burstEnergy * 0.75 * tempFadeMult);
-            ctx.drawImage(diamondStarSprite, cx - flareSize / 2, cy - flareSize / 2, flareSize, flareSize);
+          // Warm 4-point golden diamond sparkles along the spiral AND crisp lock-in glints as boughs form!
+          if (goldenDiamondSprite && (isHeroDiamond || lockInSparkle > 0.25)) {
+            const shimmer = Math.max(
+              isHeroDiamond && localClose > 0.12 && localClose < 0.86 ? burstEnergy * 0.82 : 0,
+              lockInSparkle * (idx % 4 === 0 ? 0.92 : 0.45)
+            );
+            if (shimmer > 0.08) {
+              const flareSize = drawSize * (1.85 + 1.35 * shimmer);
+              ctx.globalAlpha = Math.min(0.95, shimmer * tempFadeMult);
+              ctx.drawImage(goldenDiamondSprite, cx - flareSize / 2, cy - flareSize / 2, flareSize, flareSize);
+            }
           }
         } else {
-          // OPENING BIG BANG (Tree -> Portrait):
-          // Tree colors -> superheated golden supernova burst -> pure white starlight reforming into Chiara (+ festive bg mist)!
-          const drawSize = Math.max(2.2, radius * 2.35);
+          // OPENING EXPLOSION RENDERING (Tree -> Spiral Galaxy -> Chiara's Portrait):
+          // Festive colors -> champagne supernova + foreground bokeh + golden/diamond stars -> pearlescent starlight!
+          const drawSize = Math.max(2.2, radius * 2.45);
           const tempFadeMult = isTemp ? tempReturnFactor : 1.0;
 
-          // 1. Original Tree Color Sprite fades smoothly out during detonation (0% -> 42%)
-          const treeColorWeight = Math.max(0, 1 - localP * 2.35);
+          // Dreamy foreground golden bokeh orbs blooming during the explosion for true cinematic depth!
+          if (isBokehEmber && localP > 0.14 && localP < 0.82) {
+            const bokehEnv = Math.sin(((localP - 0.14) / 0.68) * Math.PI);
+            const bokehSz = drawSize * (3.4 + 2.4 * burstEnergy);
+            ctx.globalAlpha = Math.min(0.54, bokehEnv * 0.48);
+            ctx.drawImage(goldBokehSprite, cx - bokehSz / 2, cy - bokehSz / 2, bokehSz, bokehSz);
+          }
+
+          // 1. Original Tree Color Sprite fades smoothly out during supernova detonation (0% -> 40%)
+          const treeColorWeight = Math.max(0, 1 - localP * 2.45);
           if (!isTemp && treeColorWeight > 0.02) {
-            ctx.globalAlpha = Math.min(1, (0.7 + 0.3 * depth) * pt.fade * treeColorWeight);
+            ctx.globalAlpha = Math.min(1, (0.72 + 0.28 * depth) * pt.fade * treeColorWeight);
             ctx.drawImage(festiveSprite, cx - drawSize / 2, cy - drawSize / 2, drawSize, drawSize);
           }
 
-          // 2. Superheated Golden Big Bang Spark peaks during charge & explosion (0.06 -> 0.65)
-          const goldWeight = Math.max(0, burstEnergy * (1 - Math.max(0, (localP - 0.52) / 0.32))) * tempFadeMult;
+          // 2. Superheated Champagne-Gold Supernova Glow peaks across explosion & zero-G bloom (0.05 -> 0.68)
+          const goldWeight = Math.max(0, burstEnergy * (1 - Math.max(0, (localP - 0.50) / 0.34))) * tempFadeMult;
           if (goldWeight > 0.03) {
-            const goldSize = drawSize * (1.1 + 0.45 * burstEnergy);
+            const goldSize = drawSize * (1.15 + 0.50 * burstEnergy);
             ctx.globalAlpha = Math.min(0.95, goldWeight);
             ctx.drawImage(goldSparkSprite, cx - goldSize / 2, cy - goldSize / 2, goldSize, goldSize);
           }
 
-          // 3. Target color rises from detonation (0.14 -> 1.0):
-          // Festive horizon mist stays subtly emerald/ruby/gold; cosmos & portrait become crisp pure white!
+          // 3. Target starlight rises smoothly from detonation (0.14 -> 1.0)
           const targetRise = Math.max(0, Math.min(1, (localP - 0.14) / 0.42));
           if (targetRise > 0.02) {
             const isMistBg = isBgCosmic && bgZone >= 5 && bgZone < 8;
@@ -1849,16 +2107,20 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
                 : 0.55
               : (priority === 1 ? Math.max(0.82, pLight) : Math.max(0.32, pLight)) *
                 (hasHDPortraitBase ? (priority === 1 ? 0.68 : 0.5) : 1.0);
-            const flightAlpha = 0.85 * (1 - settleMult) + targetAlpha * settleMult;
+            const flightAlpha = 0.88 * (1 - settleMult) + targetAlpha * settleMult;
             ctx.globalAlpha = Math.min(1, flightAlpha * targetRise * tempFadeMult);
             ctx.drawImage(destSprite, cx - drawSize / 2, cy - drawSize / 2, drawSize, drawSize);
           }
 
-          // 4. Sparkling 4-point diamond stars during the Big Bang burst & zero-G starfield!
-          if (diamondStarSprite && localP > 0.15 && localP < 0.88 && (pt.portraitIsSparkle || idx % 14 === 0)) {
-            const flareSize = drawSize * (1.8 + 1.2 * burstEnergy);
-            ctx.globalAlpha = Math.min(0.95, (0.35 + 0.65 * burstEnergy) * tempFadeMult);
-            ctx.drawImage(diamondStarSprite, cx - flareSize / 2, cy - flareSize / 2, flareSize, flareSize);
+          // 4. Sparkling warm golden & pearlescent 4-point diamond stars during explosion & zero-G shimmer!
+          if (isHeroDiamond && localP > 0.13 && localP < 0.90) {
+            const sparkSprite = localP < 0.58 ? goldenDiamondSprite : diamondStarSprite;
+            if (sparkSprite) {
+              const twinklePulse = 0.65 + 0.35 * Math.sin(time * 10 + pt.phase * 3.1);
+              const flareSize = drawSize * (1.9 + 1.4 * burstEnergy) * twinklePulse;
+              ctx.globalAlpha = Math.min(0.96, (0.38 + 0.62 * burstEnergy) * twinklePulse * tempFadeMult);
+              ctx.drawImage(sparkSprite, cx - flareSize / 2, cy - flareSize / 2, flareSize, flareSize);
+            }
           }
         }
       };
@@ -1873,41 +2135,76 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         }
       }
 
-      // Batched GPU Stroke 1: Blazing Golden-White Outward Big Bang Streaks!
-      if (blastComets.length > 0) {
+      // Batched GPU Stroke 1: Luminous Champagne-Gold Ribbons (Explosion Blast & Golden Reunion Spirals!)
+      if (goldComets.length > 0) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.lineCap = 'round';
         ctx.beginPath();
-        for (let s = 0; s < blastComets.length; s += 4) {
-          ctx.moveTo(blastComets[s], blastComets[s + 1]);
-          ctx.lineTo(blastComets[s + 2], blastComets[s + 3]);
+        for (let s = 0; s < goldComets.length; s += 4) {
+          ctx.moveTo(goldComets[s], goldComets[s + 1]);
+          ctx.lineTo(goldComets[s + 2], goldComets[s + 3]);
         }
-        ctx.globalAlpha = 0.36;
-        ctx.strokeStyle = '#ffda85';
-        ctx.lineWidth = 2.4;
+        // Soft warm amber outer glow ribbon
+        ctx.globalAlpha = 0.22;
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 4.6;
         ctx.stroke();
 
-        ctx.globalAlpha = 0.58;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.0;
+        // Mid champagne-gold trail
+        ctx.globalAlpha = 0.42;
+        ctx.strokeStyle = '#fde08a';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+
+        // Crisp white-hot starlight core
+        ctx.globalAlpha = 0.62;
+        ctx.strokeStyle = '#fffef5';
+        ctx.lineWidth = 0.9;
         ctx.stroke();
         ctx.restore();
       }
 
-      // Batched GPU Stroke 2: Incoming Gravity Reformation Streaks (crisp white -> portrait, festive gold -> tree!)
-      if (reformComets.length > 0) {
+      // Batched GPU Stroke 2: Festive Emerald-Gold Helical Ribbons (during Christmas Tree Reunion!)
+      if (emeraldComets.length > 0) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.lineCap = 'round';
         ctx.beginPath();
-        for (let s = 0; s < reformComets.length; s += 4) {
-          ctx.moveTo(reformComets[s], reformComets[s + 1]);
-          ctx.lineTo(reformComets[s + 2], reformComets[s + 3]);
+        for (let s = 0; s < emeraldComets.length; s += 4) {
+          ctx.moveTo(emeraldComets[s], emeraldComets[s + 1]);
+          ctx.lineTo(emeraldComets[s + 2], emeraldComets[s + 3]);
         }
-        ctx.globalAlpha = isClosing ? 0.42 : 0.38;
-        ctx.strokeStyle = isClosing ? '#ffd984' : '#e8f4ff';
+        ctx.globalAlpha = 0.26;
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 3.8;
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.46;
+        ctx.strokeStyle = '#bbf7d0';
         ctx.lineWidth = 1.3;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Batched GPU Stroke 3: Pearlescent Starlight Sculpting Ribbons (forming Chiara's portrait!)
+      if (whiteComets.length > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (let s = 0; s < whiteComets.length; s += 4) {
+          ctx.moveTo(whiteComets[s], whiteComets[s + 1]);
+          ctx.lineTo(whiteComets[s + 2], whiteComets[s + 3]);
+        }
+        ctx.globalAlpha = 0.22;
+        ctx.strokeStyle = '#bae6fd';
+        ctx.lineWidth = 2.8;
+        ctx.stroke();
+
+        ctx.globalAlpha = 0.48;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.1;
         ctx.stroke();
         ctx.restore();
       }
