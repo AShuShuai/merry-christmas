@@ -112,7 +112,8 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     initialized: false,
   });
 
-  // Grace timestamp so 1-frame motion blur doesn't drop open-palm spin
+  // Open-palm swipe/flick history (~170ms window) for discrete "flick -> spin one segment" control!
+  const swipeHistoryRef = useRef<Array<{ x: number; y: number; t: number }>>([]);
   const lastOpenPalmAtRef = useRef<number>(0);
 
   // Smooth 3D orbital flywheel state + delayed post-portrait entrance clock!
@@ -122,10 +123,8 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     orbitAngle: 0,
     spinVelocity: 0,
     lastYaw: yaw,
-    lastDeltaX: 0,
     lastFlickDir: 0,
     lastFlickAt: 0,
-    activeEdgeSpinDir: 0, // -1 left, 0 none, +1 right
     portraitSettledElapsed: 0, // waits after Chiara's face fully appears before gracefully revealing secret packets!
     hideFade: 0, // smooth 0..1 master visibility of orbiting packets
   });
@@ -134,8 +133,6 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   // HMR-safe initialization for newly added ref fields
   if (typeof frameState.portraitSettledElapsed !== 'number') frameState.portraitSettledElapsed = 0;
   if (typeof frameState.hideFade !== 'number') frameState.hideFade = 0;
-  if (typeof frameState.activeEdgeSpinDir !== 'number') frameState.activeEdgeSpinDir = 0;
-  if (typeof frameState.lastDeltaX !== 'number') frameState.lastDeltaX = 0;
   if (typeof frameState.lastFlickDir !== 'number') frameState.lastFlickDir = 0;
   if (typeof frameState.lastFlickAt !== 'number') frameState.lastFlickAt = 0;
 
@@ -162,15 +159,13 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   const photosReady =
     introProgress >= 0.92 && scatter >= 0.92 && frameState.portraitSettledElapsed >= 0.28;
 
-  frameState.activeEdgeSpinDir = 0;
-
   const isPinchReady = gestureState.hasHand && gestureState.isPinchReady;
   const isPinchOrReady = gestureState.hasHand && (gestureState.isPinchReady || gestureState.isPinching);
   const isOpenPalm = gestureState.hasHand && gestureState.gesture === 'open_palm';
 
   if (photosReady && !isPhotoOpen) {
     // ONLY slow down the orbit when near a packet/photo AND in pinch-ready / pinch pose!
-    // ONLY an OPEN PALM moves/turns the orbit (at a calm, gentle speed); pinch-ready NEVER speeds up cards!
+    // Open-palm slow movement ONLY moves the cursor; a quick open-palm FLICK/SWIPE spins the orbit a clean segment!
     const shouldSlowForPinch = nearCardForSlowdownRef.current && isPinchOrReady;
 
     if (isOpenPalm) {
@@ -183,47 +178,68 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       (isOpenPalm || now - lastOpenPalmAtRef.current <= 140);
 
     if (openPalmActive) {
-      const gx = gestureState.deltaX;
+      const history = swipeHistoryRef.current;
+      const prev = history[history.length - 1];
+      if (!prev || now - prev.t >= 18) {
+        history.push({ x: gestureState.cursorX, y: gestureState.cursorY, t: now });
+      }
+      // Keep sliding 180ms window for crisp flick detection
+      while (history.length > 0 && now - history[0].t > 180) {
+        history.shift();
+      }
 
-      // 1. Gentle Open-Palm Horizontal Glide Impulse (calm & controlled!)
-      if (Math.abs(gx) > 0.0055 && gx !== frameState.lastDeltaX) {
-        const swipeDir = Math.sign(gx);
-        const sinceLastFlick = now - frameState.lastFlickAt;
-        const isGentleReturnStroke =
-          sinceLastFlick < 460 &&
-          frameState.lastFlickDir !== 0 &&
-          swipeDir === -frameState.lastFlickDir &&
-          Math.abs(gx) < 0.011;
+      if (history.length >= 2) {
+        const oldest = history[0];
+        const latest = history[history.length - 1];
+        const spanSec = (latest.t - oldest.t) / 1000;
+        if (spanSec >= 0.045) {
+          const dx = latest.x - oldest.x;
+          const dy = latest.y - oldest.y;
+          const absDx = Math.abs(dx);
+          const vx = dx / spanSec;
+          const absVx = Math.abs(vx);
 
-        if (!isGentleReturnStroke) {
-          const impulse = gx * 22;
-          frameState.spinVelocity = Math.max(
-            -1.55,
-            Math.min(1.55, frameState.spinVelocity + impulse)
-          );
-          if (Math.abs(gx) >= 0.008) {
-            frameState.lastFlickDir = swipeDir;
-            frameState.lastFlickAt = now;
+          // Intentional horizontal flick/swipe ("往哪里甩哪里就转一段"), ignores slow cursor pointing!
+          const isHorizontalFlick =
+            absDx >= 0.105 &&
+            absVx >= 0.82 &&
+            absDx >= Math.abs(dy) * 1.25;
+
+          if (isHorizontalFlick) {
+            const swipeDir = Math.sign(dx);
+            const sinceLastFlick = now - frameState.lastFlickAt;
+            const isSameDir = swipeDir === frameState.lastFlickDir;
+            // Ignore calm return-stroke after a flick so bringing hand back to center NEVER cancels spin!
+            const isReturnStroke =
+              !isSameDir &&
+              frameState.lastFlickDir !== 0 &&
+              sinceLastFlick < 580 &&
+              absVx < 1.85;
+            const sameDirCooldown = isSameDir && sinceLastFlick < 280;
+            const oppositeHardCooldown = !isSameDir && sinceLastFlick < 260;
+
+            if (!isReturnStroke && !sameDirCooldown && !oppositeHardCooldown) {
+              // Launch a smooth discrete rotational segment (~95°..135° glide with flywheel ease-out!)
+              const strength = clamp01((absVx - 0.82) / 1.5);
+              const burstVel = swipeDir * (2.5 + strength * 1.3);
+              if (Math.sign(frameState.spinVelocity) === swipeDir) {
+                frameState.spinVelocity = Math.max(
+                  -4.2,
+                  Math.min(4.2, frameState.spinVelocity * 0.45 + burstVel)
+                );
+              } else {
+                frameState.spinVelocity = burstVel;
+              }
+              frameState.lastFlickDir = swipeDir;
+              frameState.lastFlickAt = now;
+              // Reset history after firing so one swipe triggers cleanly once!
+              swipeHistoryRef.current = [{ x: latest.x, y: latest.y, t: latest.t }];
+            }
           }
         }
       }
-      frameState.lastDeltaX = gx;
-
-      // 2. Gentle Continuous Edge-Zone Turn (hold open palm near far left/right without leaving webcam!)
-      const cxNorm = gestureState.cursorX;
-      if (cxNorm > 0.74) {
-        const strength = clamp01((cxNorm - 0.74) / 0.22);
-        const targetEdgeSpeed = 0.24 + strength * strength * 0.90;
-        frameState.spinVelocity += (targetEdgeSpeed - frameState.spinVelocity) * Math.min(1, deltaTime * 3.4);
-        frameState.activeEdgeSpinDir = 1;
-      } else if (cxNorm < 0.26) {
-        const strength = clamp01((0.26 - cxNorm) / 0.22);
-        const targetEdgeSpeed = -(0.24 + strength * strength * 0.90);
-        frameState.spinVelocity += (targetEdgeSpeed - frameState.spinVelocity) * Math.min(1, deltaTime * 3.4);
-        frameState.activeEdgeSpinDir = -1;
-      }
     } else {
-      frameState.lastDeltaX = 0;
+      if (swipeHistoryRef.current.length > 0) swipeHistoryRef.current = [];
     }
 
     // Allow manual mouse/touch drag rotation when no hand is active
@@ -236,18 +252,24 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     }
     frameState.lastYaw = yaw;
 
-    // Smoothly brake orbit ONLY when poised in pinch-ready near a packet/photo; otherwise calm natural orbit!
+    // Smoothly brake orbit ONLY when poised in pinch-ready near a packet/photo; otherwise gentle base + flick coast!
     const baseOrbitSpeed = shouldSlowForPinch ? 0.015 : 0.16;
     frameState.orbitAngle += (baseOrbitSpeed + frameState.spinVelocity) * deltaTime;
 
-    const dampingRate = shouldSlowForPinch ? 9.5 : frameState.activeEdgeSpinDir !== 0 ? 0.45 : 1.85;
+    // Silky flywheel deceleration: integral(v0 * e^-1.65t) = v0 / 1.65 -> crisp ~100°..135° segment glide!
+    const dampingRate = shouldSlowForPinch ? 9.5 : 1.65;
     frameState.spinVelocity *= Math.exp(-deltaTime * dampingRate);
-    if (Math.abs(frameState.spinVelocity) < 0.006) frameState.spinVelocity = 0;
+    if (Math.abs(frameState.spinVelocity) < 0.008) frameState.spinVelocity = 0;
   } else {
-    frameState.lastDeltaX = 0;
+    swipeHistoryRef.current = [];
     frameState.lastYaw = yaw;
     frameState.spinVelocity *= Math.exp(-deltaTime * 4);
   }
+
+  const activeSwipePulseDir =
+    photosReady && !isPhotoOpen && now - frameState.lastFlickAt < 460
+      ? frameState.lastFlickDir
+      : 0;
 
   const orbitTime = frameState.orbitTime;
   const orbitAngle = frameState.orbitAngle;
@@ -604,15 +626,15 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       className="absolute inset-0 pointer-events-none overflow-hidden select-none"
       style={{ perspective: '1200px' }}
     >
-      {/* Subtle Golden Edge Indicator when holding open palm at far left/right edge */}
-      {photosReady && !isPhotoOpen && frameState.activeEdgeSpinDir !== 0 && (
+      {/* Brief Golden Swipe Pulse on the side you flicked toward */}
+      {activeSwipePulseDir !== 0 && (
         <div
-          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-30 flex items-center gap-1 rounded-full border border-amber-200/30 bg-black/40 px-2.5 py-1 text-amber-200/85 backdrop-blur-sm shadow-[0_0_18px_rgba(251,191,36,0.28)] transition-opacity duration-200 ${
-            frameState.activeEdgeSpinDir < 0 ? 'left-4' : 'right-4'
+          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 z-30 flex items-center gap-1 rounded-full border border-amber-200/35 bg-black/45 px-3 py-1 text-amber-200/90 backdrop-blur-sm shadow-[0_0_20px_rgba(251,191,36,0.32)] transition-opacity duration-200 ${
+            activeSwipePulseDir < 0 ? 'left-4' : 'right-4'
           }`}
         >
           <span className="text-sm font-light tracking-widest">
-            {frameState.activeEdgeSpinDir < 0 ? '‹‹' : '››'}
+            {activeSwipePulseDir < 0 ? '‹‹' : '››'}
           </span>
         </div>
       )}
