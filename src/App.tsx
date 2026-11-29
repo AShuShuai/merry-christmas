@@ -33,7 +33,8 @@ interface ChristmasSceneProps {
   isPhotoOpen: boolean;
   isPhotoClosing: boolean;
   selectedPhotoId?: string;
-  onSelectPhoto: (photo: MemoryPhoto, origin?: PhotoTransitionOrigin) => void;
+  openedPhotoIds: Set<string>;
+  onSelectPhoto: (photo: MemoryPhoto, origin?: PhotoTransitionOrigin, variantIndex?: number) => void;
   onPhotoOriginUpdate: (photoId: string, origin: PhotoTransitionOrigin) => void;
   onRequestClosePhoto: () => void;
 }
@@ -47,6 +48,7 @@ const ChristmasScene = React.memo<ChristmasSceneProps>(({
   isPhotoOpen,
   isPhotoClosing,
   selectedPhotoId,
+  openedPhotoIds,
   onSelectPhoto,
   onPhotoOriginUpdate,
   onRequestClosePhoto,
@@ -111,6 +113,7 @@ const ChristmasScene = React.memo<ChristmasSceneProps>(({
           treeIsDispersed={settings.treeState === 'dispersed'}
           portraitReady={portraitReady}
           gestureState={gestureState}
+          openedPhotoIds={openedPhotoIds}
           onSelectPhoto={onSelectPhoto}
           selectedPhotoId={selectedPhotoId}
           onPhotoOriginUpdate={onPhotoOriginUpdate}
@@ -186,8 +189,14 @@ export const App: React.FC = () => {
     isPinching: false,
   });
 
-  // Selected Memory Photo for Lightbox Modal
+  // Selected Memory Photo for Lightbox Modal + Secret Gift Opened Tracker
+  const [openedPhotoIds, setOpenedPhotoIds] = useState<Set<string>>(() => new Set());
+  const openedPhotoIdsRef = useRef<Set<string>>(new Set());
   const [selectedPhoto, setSelectedPhoto] = useState<MemoryPhoto | null>(null);
+  const [selectedPhotoMeta, setSelectedPhotoMeta] = useState<{ isFirstOpen: boolean; variantIndex: number }>({
+    isFirstOpen: false,
+    variantIndex: 0,
+  });
   const [photoOrigin, setPhotoOrigin] = useState<PhotoTransitionOrigin | undefined>();
   const [isPhotoClosing, setIsPhotoClosing] = useState(false);
   const photoOriginRef = useRef<PhotoTransitionOrigin | undefined>();
@@ -195,15 +204,28 @@ export const App: React.FC = () => {
   const [photoCloseRequest, setPhotoCloseRequest] = useState(0);
   const photoOpenRef = useRef(false);
   const closeRequestedRef = useRef(false);
-  const handleSelectPhoto = useCallback((photo: MemoryPhoto, origin?: PhotoTransitionOrigin) => {
-    closeRequestedRef.current = false;
-    photoOpenRef.current = true;
-    setIsPhotoClosing(false);
-    selectedPhotoIdRef.current = photo.id;
-    photoOriginRef.current = origin;
-    setPhotoOrigin(origin);
-    setSelectedPhoto(photo);
-  }, []);
+  const handleSelectPhoto = useCallback(
+    (photo: MemoryPhoto, origin?: PhotoTransitionOrigin, variantIndex: number = 0) => {
+      closeRequestedRef.current = false;
+      photoOpenRef.current = true;
+      setIsPhotoClosing(false);
+      selectedPhotoIdRef.current = photo.id;
+      photoOriginRef.current = origin;
+
+      const isFirstOpen = !openedPhotoIdsRef.current.has(photo.id);
+      if (isFirstOpen) {
+        const nextOpened = new Set(openedPhotoIdsRef.current);
+        nextOpened.add(photo.id);
+        openedPhotoIdsRef.current = nextOpened;
+        setOpenedPhotoIds(nextOpened);
+      }
+
+      setSelectedPhotoMeta({ isFirstOpen, variantIndex });
+      setPhotoOrigin(origin);
+      setSelectedPhoto(photo);
+    },
+    []
+  );
   const handlePhotoOriginUpdate = useCallback((photoId: string, origin: PhotoTransitionOrigin) => {
     if (selectedPhotoIdRef.current === photoId) {
       photoOriginRef.current = origin;
@@ -270,6 +292,7 @@ export const App: React.FC = () => {
         isPhotoOpen={selectedPhoto !== null}
         isPhotoClosing={isPhotoClosing}
         selectedPhotoId={selectedPhoto?.id}
+        openedPhotoIds={openedPhotoIds}
         onSelectPhoto={handleSelectPhoto}
         onPhotoOriginUpdate={handlePhotoOriginUpdate}
         onRequestClosePhoto={requestPhotoClose}
@@ -288,13 +311,15 @@ export const App: React.FC = () => {
         onToggleAudio={handleToggleAudio}
       />
 
-      {/* Fullscreen Photo Lightbox Modal */}
+      {/* Fullscreen Photo Lightbox & Secret Gift Unboxing Modal */}
       <PhotoLightbox
         key={selectedPhoto?.id ?? 'closed'}
         photo={selectedPhoto}
         origin={photoOrigin}
         getCurrentOrigin={getCurrentPhotoOrigin}
         closeRequest={photoCloseRequest}
+        isFirstOpen={selectedPhotoMeta.isFirstOpen}
+        packetVariant={selectedPhotoMeta.variantIndex}
         onCloseStart={handlePhotoCloseStart}
         onClose={handleClosePhoto}
       />

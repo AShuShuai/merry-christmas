@@ -1,17 +1,42 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MemoryPhoto, PhotoTransitionOrigin } from '../types';
+import { getSecretGiftStyle } from '../config/giftStyles';
+import { chimeAudio } from '../utils/audio';
 
 interface Props {
   photo: MemoryPhoto | null;
   origin?: PhotoTransitionOrigin;
   getCurrentOrigin: () => PhotoTransitionOrigin | undefined;
   closeRequest: number;
+  isFirstOpen?: boolean;
+  packetVariant?: number;
   onCloseStart: () => void;
   onClose: () => void;
 }
 
 const OPEN_DURATION_MS = 920;
+const UNBOX_DURATION_MS = 1680;
 const CLOSE_DURATION_MS = 820;
+
+// Precomputed 16 radial firework star sparks bursting out of the unwrapped secret gift box!
+const UNBOX_SPARKS = Array.from({ length: 16 }, (_, i) => {
+  const angle = -Math.PI + (i / 15) * Math.PI * 1.15 - Math.PI * 0.075 + ((i % 3) - 1) * 0.14;
+  const dist = 135 + (i % 4) * 48;
+  const size = 9 + (i % 3) * 5;
+  const spin = (i % 2 === 0 ? 1 : -1) * (140 + (i % 4) * 55);
+  return {
+    dx: Math.cos(angle) * dist,
+    dy: Math.sin(angle) * dist - 42,
+    size,
+    spin,
+    delay: (i % 5) * 0.025,
+    gold: i % 3 !== 0,
+  };
+});
+
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
 
 // Silky elastic spring ease-out for arrival (smooth gentle cushion settle)
 function easeOutElasticSoft(t: number): number {
@@ -33,8 +58,8 @@ function easeInOutCubic(t: number): number {
 function getPolaroidShowcaseDimensions(): { width: number; height: number } {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const maxW = Math.min(560, vw - 40);
-  const maxH = Math.min(620, vh - 68);
+  const maxW = Math.min(540, vw - 40);
+  const maxH = Math.min(600, vh - 68);
   const chinHeight = vw < 640 ? 84 : 96;
   let width = maxW;
   let height = Math.round((width - 28) * 0.74 + chinHeight + 28);
@@ -50,11 +75,17 @@ export const PhotoLightbox: React.FC<Props> = ({
   origin,
   getCurrentOrigin,
   closeRequest,
+  isFirstOpen = false,
+  packetVariant = 0,
   onCloseStart,
   onClose,
 }) => {
   const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const openDuration = prefersReducedMotion ? 1 : OPEN_DURATION_MS;
+  const openDuration = prefersReducedMotion
+    ? 1
+    : isFirstOpen
+      ? UNBOX_DURATION_MS
+      : OPEN_DURATION_MS;
   const closeDuration = prefersReducedMotion ? 1 : CLOSE_DURATION_MS;
 
   const [dims, setDims] = useState<{ width: number; height: number }>(() =>
@@ -68,6 +99,13 @@ export const PhotoLightbox: React.FC<Props> = ({
   const sheenRef = useRef<HTMLDivElement | null>(null);
   const captionRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  // First-time Secret Gift Unboxing GPU refs (zero React re-renders during 60fps animation!)
+  const giftBoxRef = useRef<HTMLDivElement | null>(null);
+  const giftLidRef = useRef<HTMLDivElement | null>(null);
+  const giftFlashRef = useRef<HTMLDivElement | null>(null);
+  const sparkRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const fanfarePlayedRef = useRef(false);
 
   const animFrameRef = useRef<number | null>(null);
   const closeStartedRef = useRef(false);
@@ -84,7 +122,8 @@ export const PhotoLightbox: React.FC<Props> = ({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const applyFrameTransform = useCallback(
+  // Standard direct 720° 3D Polaroid flip (used for already-opened photos AND all close flights!)
+  const applyPolaroidTransform = useCallback(
     (
       originRect: PhotoTransitionOrigin | undefined,
       posProgress: number,
@@ -96,41 +135,42 @@ export const PhotoLightbox: React.FC<Props> = ({
       const backdrop = backdropRef.current;
       if (!card || !backdrop) return;
 
+      // Ensure gift unboxing overlay is completely hidden during direct open/close
+      if (giftBoxRef.current) giftBoxRef.current.style.opacity = '0';
+      if (giftFlashRef.current) giftFlashRef.current.style.opacity = '0';
+      for (let i = 0; i < sparkRefs.current.length; i++) {
+        const sp = sparkRefs.current[i];
+        if (sp) sp.style.opacity = '0';
+      }
+
       const { width: targetW, height: targetH } = dimsRef.current;
       const centerX = window.innerWidth / 2;
       const centerY = window.innerHeight / 2;
 
       const origX = originRect ? originRect.x : centerX;
       const origY = originRect ? originRect.y : centerY + 60;
-      const origW = originRect ? Math.max(48, originRect.width) : targetW * 0.24;
+      const origW = originRect ? Math.max(44, originRect.width) : targetW * 0.2;
       const origTilt = originRect?.tilt ?? (origX < centerX ? -5 : 5);
       const origYaw = originRect?.yaw ?? (origX < centerX ? 11 : -11);
-      const startScale = Math.max(0.14, Math.min(0.68, origW / targetW));
+      const startScale = Math.max(0.12, Math.min(0.62, origW / targetW));
 
-      // posProgress: 0 = at floating Polaroid slot, 1 = centered showcase
       const t = posProgress;
-      const clampedT = Math.max(0, Math.min(1, t));
+      const clampedT = clamp01(t);
       const inv = 1 - t;
       const clampedInv = 1 - clampedT;
 
-      // Graceful parabolic arc lift during flight
       const arcLift = -Math.sin(Math.PI * rawPhase) * (closing ? 34 : 46);
       const startDy = closing ? idleOffsetRef.current.dy * clampedT : 0;
       const dx = (origX - centerX) * inv;
       const dy = (origY - centerY) * inv + arcLift + startDy;
-      const scale = Math.max(0.12, startScale + (1 - startScale) * t);
+      const scale = Math.max(0.11, startScale + (1 - startScale) * t);
 
-      // FLUID 720° (2 FULL 360° TURNS) 3D SPIN-FLIP!
-      // Starts naturally from exact card yaw, spins 2 full fluid 360° revolutions mid-air (showing the embossed gold back face!),
-      // and lands pixel-perfectly upright on open — or docks seamlessly at exact origYaw + origTilt on close!
       const sideSign = origX < centerX ? 1 : -1;
-      const totalSpinDeg = 720; // Two graceful 360° flips
+      const totalSpinDeg = 720;
       let rotY: number;
       if (!closing) {
-        // Open: origYaw - sideSign*720 -> 0 (ends dead-flat facing the viewer!)
         rotY = (origYaw - sideSign * totalSpinDeg) * (1 - spinProgress);
       } else {
-        // Close: currentIdleRotY -> origYaw + sideSign*720 (modulo 360° = EXACT origYaw for zero-flash docking!)
         const startYaw = idleOffsetRef.current.rotY;
         const targetYaw = origYaw + sideSign * totalSpinDeg;
         rotY = startYaw + (targetYaw - startYaw) * spinProgress;
@@ -144,7 +184,6 @@ export const PhotoLightbox: React.FC<Props> = ({
         sideSign * 5.5 * midBell;
       const zDepth = (closing ? -140 : -170) * midBell;
 
-      // Pure GPU-composited transform — locked 60 FPS with zero layout reflow!
       card.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, ${zDepth.toFixed(
         1
       )}px) rotateY(${rotY.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg) rotateZ(${rotZ.toFixed(
@@ -152,20 +191,19 @@ export const PhotoLightbox: React.FC<Props> = ({
       )}deg) scale(${scale.toFixed(4)})`;
       card.style.opacity = '1';
 
-      // Smooth cinematic dim + blur backdrop
       backdrop.style.opacity = `${clampedT.toFixed(3)}`;
 
       if (captionRef.current) {
         const capOpacity = closing
-          ? Math.max(0, Math.min(1, (clampedT - 0.55) / 0.45))
-          : Math.max(0, Math.min(1, (rawPhase - 0.58) / 0.36));
+          ? clamp01((clampedT - 0.55) / 0.45)
+          : clamp01((rawPhase - 0.58) / 0.36);
         captionRef.current.style.opacity = `${capOpacity.toFixed(3)}`;
         captionRef.current.style.transform = `translateY(${((1 - capOpacity) * 8).toFixed(1)}px)`;
       }
       if (closeBtnRef.current) {
         const btnOpacity = closing
-          ? Math.max(0, Math.min(1, (clampedT - 0.6) / 0.4))
-          : Math.max(0, Math.min(1, (rawPhase - 0.62) / 0.32));
+          ? clamp01((clampedT - 0.6) / 0.4)
+          : clamp01((rawPhase - 0.62) / 0.32);
         closeBtnRef.current.style.opacity = `${btnOpacity.toFixed(3)}`;
       }
       if (sheenRef.current) {
@@ -186,6 +224,185 @@ export const PhotoLightbox: React.FC<Props> = ({
     []
   );
 
+  // SHOWSTOPPER 3-ACT SECRET GIFT UNBOXING (First open only!):
+  // Act 1 (0.00 -> 0.30): Sealed velvet gift flies from orbit to center with anticipation wiggle!
+  // Act 2 (0.30 -> 0.56): Ribboned lid bursts open in 3D + champagne flash + 16 golden firework stars!
+  // Act 3 (0.38 -> 1.00): Polaroid rises right out of the glowing box with a silky 720° 3D spin-reveal!
+  const applyUnboxFrame = useCallback(
+    (originRect: PhotoTransitionOrigin | undefined, raw: number) => {
+      const card = cardRef.current;
+      const backdrop = backdropRef.current;
+      const giftBox = giftBoxRef.current;
+      const giftLid = giftLidRef.current;
+      const giftFlash = giftFlashRef.current;
+      if (!card || !backdrop) return;
+
+      const { width: targetW, height: targetH } = dimsRef.current;
+      const centerX = window.innerWidth / 2;
+      const centerY = window.innerHeight / 2;
+      const origX = originRect ? originRect.x : centerX;
+      const origY = originRect ? originRect.y : centerY + 60;
+      const origTilt = originRect?.tilt ?? 0;
+      const origYaw = originRect?.yaw ?? 0;
+      const sideSign = origX < centerX ? 1 : -1;
+
+      if (card.style.width !== `${targetW}px`) card.style.width = `${targetW}px`;
+      if (card.style.height !== `${targetH}px`) card.style.height = `${targetH}px`;
+
+      // Smooth backdrop fade-in right from Act 1
+      backdrop.style.opacity = `${clamp01(raw / 0.28).toFixed(3)}`;
+
+      // Trigger magical ascending chime fanfare right as the lid pops open!
+      if (raw >= 0.30 && !fanfarePlayedRef.current) {
+        fanfarePlayedRef.current = true;
+        chimeAudio.playUnboxFanfare();
+      }
+
+      // 1. 3D LUXURY GIFT BOX BASE & ANTICIPATION WIGGLE -> OPEN -> EXIT DOWNWARD
+      if (giftBox) {
+        if (raw < 0.76) {
+          const flyT = clamp01(raw / 0.26);
+          const flyEase = easeOutQuart(flyT);
+          const invFly = 1 - flyEase;
+
+          // Playful anticipation shake right before popping open (0.19 -> 0.32)
+          const shakeEnv =
+            raw > 0.18 && raw < 0.33
+              ? Math.sin(((raw - 0.18) / 0.15) * Math.PI)
+              : 0;
+          const shakeRotZ = Math.sin(raw * 88) * 7.5 * shakeEnv;
+          const shakeScale = 1 + 0.065 * shakeEnv;
+
+          // Graceful drop & dissolve once the Polaroid has risen out (0.50 -> 0.75)
+          const exitT = clamp01((raw - 0.50) / 0.25);
+          const exitEase = exitT * exitT;
+
+          const gx = (origX - centerX) * invFly;
+          const gy =
+            (origY - centerY) * invFly -
+            Math.sin(Math.PI * flyT) * 28 +
+            32 * flyEase +
+            exitEase * 145;
+          const gScale = (0.36 + 0.64 * flyEase) * shakeScale * (1 - exitEase * 0.22);
+          const gRotY = origYaw * invFly + sideSign * Math.sin(flyT * Math.PI) * 18;
+          const gRotZ = origTilt * invFly + shakeRotZ;
+          const gOpacity = (1 - exitEase) * (raw < 0.04 ? raw / 0.04 : 1);
+
+          giftBox.style.transform = `translate3d(${gx.toFixed(2)}px, ${gy.toFixed(
+            2
+          )}px, 0px) rotateY(${gRotY.toFixed(2)}deg) rotateZ(${gRotZ.toFixed(2)}deg) scale(${gScale.toFixed(
+            4
+          )})`;
+          giftBox.style.opacity = `${clamp01(gOpacity).toFixed(3)}`;
+        } else {
+          giftBox.style.opacity = '0';
+        }
+      }
+
+      // 2. HINGED 3D RIBBONED GIFT LID POPPING OPEN UPWARD!
+      if (giftLid) {
+        const popT = clamp01((raw - 0.29) / 0.24);
+        const popEase = easeOutQuart(popT);
+        const lidDy = -popEase * 135;
+        const lidRotX = popEase * 74;
+        const lidRotZ = -sideSign * popEase * 16;
+        const lidScale = 1 + popEase * 0.08;
+        const lidOpacity = 1 - clamp01((popT - 0.35) / 0.65);
+
+        giftLid.style.transform = `translate3d(0px, ${lidDy.toFixed(1)}px, ${(popEase * 32).toFixed(
+          1
+        )}px) rotateX(${lidRotX.toFixed(1)}deg) rotateZ(${lidRotZ.toFixed(1)}deg) scale(${lidScale.toFixed(3)})`;
+        giftLid.style.opacity = `${lidOpacity.toFixed(3)}`;
+      }
+
+      // 3. GOLDEN MAGIC LIGHT FLASH BURSTING FROM INSIDE THE OPEN GIFT BOX!
+      if (giftFlash) {
+        if (raw > 0.27 && raw < 0.72) {
+          const fT = (raw - 0.27) / 0.45;
+          const fAlpha = Math.sin(Math.min(1, fT * 1.65) * Math.PI) * Math.pow(1 - fT, 1.35) * 0.95;
+          const fScale = 0.28 + 1.55 * easeOutQuart(fT);
+          giftFlash.style.transform = `translate3d(0px, 8px, 0px) scale(${fScale.toFixed(3)})`;
+          giftFlash.style.opacity = `${clamp01(fAlpha).toFixed(3)}`;
+        } else {
+          giftFlash.style.opacity = '0';
+        }
+      }
+
+      // 4. 16 GOLDEN FIREWORK STAR SPARKS BURSTING OUT OF THE GIFT!
+      for (let i = 0; i < UNBOX_SPARKS.length; i++) {
+        const el = sparkRefs.current[i];
+        if (!el) continue;
+        const sp = UNBOX_SPARKS[i];
+        const sT = clamp01((raw - (0.30 + sp.delay)) / 0.48);
+        if (sT <= 0.001 || sT >= 0.999) {
+          el.style.opacity = '0';
+        } else {
+          const travel = easeOutQuart(sT);
+          const sx = sp.dx * travel;
+          const sy = sp.dy * travel + sT * sT * 46; // subtle graceful gravity arc!
+          const sc = (0.3 + 0.95 * Math.sin(sT * Math.PI)) * (1 - sT * 0.35);
+          const alpha = Math.sin(Math.min(1, sT * 2.2) * Math.PI * 0.5) * Math.pow(1 - sT, 1.25);
+          el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0px) rotate(${(
+            sp.spin * travel
+          ).toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+          el.style.opacity = `${clamp01(alpha).toFixed(3)}`;
+        }
+      }
+
+      // 5. THE POLAROID CARD EMERGES FROM INSIDE THE BOX & PERFORMS A SILKY 720° 3D SPIN-REVEAL!
+      if (raw < 0.35) {
+        card.style.opacity = '0';
+        card.style.transform = 'translate3d(0px, 40px, -80px) rotateY(720deg) scale(0.18)';
+      } else {
+        const cardRaw = clamp01((raw - 0.35) / 0.65);
+        const posEase = easeOutElasticSoft(cardRaw);
+        const spinEase = easeOutQuart(cardRaw);
+        const popOpacity = clamp01(cardRaw / 0.14);
+
+        // Card rises out of the glowing box (+54px -> high triumphant lift -38px -> dead-center 0px!)
+        const riseArc = -Math.sin(Math.PI * cardRaw) * 46;
+        const dy = 54 * (1 - posEase) + riseArc;
+        const scale = Math.max(0.16, 0.24 + 0.76 * posEase);
+
+        // Two silky 360° 3D spins (720° -> 0°) revealing the embossed gold back & then the photo!
+        const rotY = -sideSign * 720 * (1 - spinEase);
+        const midBell = Math.sin(Math.PI * cardRaw);
+        const rotX = midBell * 15;
+        const rotZ = -sideSign * 5 * midBell;
+        const zDepth = -130 * midBell;
+
+        card.style.transform = `translate3d(0px, ${dy.toFixed(2)}px, ${zDepth.toFixed(
+          1
+        )}px) rotateY(${rotY.toFixed(2)}deg) rotateX(${rotX.toFixed(2)}deg) rotateZ(${rotZ.toFixed(
+          2
+        )}deg) scale(${scale.toFixed(4)})`;
+        card.style.opacity = `${popOpacity.toFixed(3)}`;
+
+        if (captionRef.current) {
+          const capOp = clamp01((cardRaw - 0.56) / 0.36);
+          captionRef.current.style.opacity = `${capOp.toFixed(3)}`;
+          captionRef.current.style.transform = `translateY(${((1 - capOp) * 8).toFixed(1)}px)`;
+        }
+        if (closeBtnRef.current) {
+          const btnOp = clamp01((cardRaw - 0.62) / 0.32);
+          closeBtnRef.current.style.opacity = `${btnOp.toFixed(3)}`;
+        }
+        if (sheenRef.current) {
+          if (cardRaw > 0.58) {
+            const sheenT = (cardRaw - 0.58) / 0.42;
+            const sheenPos = -130 + sheenT * 280;
+            const sheenAlpha = Math.sin(Math.PI * sheenT) * 0.54;
+            sheenRef.current.style.transform = `translateX(${sheenPos.toFixed(1)}%) skewX(-24deg)`;
+            sheenRef.current.style.opacity = `${sheenAlpha.toFixed(3)}`;
+          } else {
+            sheenRef.current.style.opacity = '0';
+          }
+        }
+      }
+    },
+    []
+  );
+
   const runAnimation = useCallback(
     (closing: boolean) => {
       if (animFrameRef.current !== null) {
@@ -194,6 +411,7 @@ export const PhotoLightbox: React.FC<Props> = ({
 
       const startedAt = performance.now();
       const duration = closing ? closeDuration : openDuration;
+      const useUnbox = !closing && isFirstOpen && !prefersReducedMotion;
 
       const step = (now: number) => {
         const raw = Math.min(1, (now - startedAt) / duration);
@@ -201,11 +419,13 @@ export const PhotoLightbox: React.FC<Props> = ({
           const easedPos = easeInOutCubic(raw);
           const easedSpin = easeInOutCubic(raw);
           const liveOrigin = getCurrentOrigin() ?? origin;
-          applyFrameTransform(liveOrigin, 1 - easedPos, easedSpin, raw, true);
+          applyPolaroidTransform(liveOrigin, 1 - easedPos, easedSpin, raw, true);
+        } else if (useUnbox) {
+          applyUnboxFrame(origin, raw);
         } else {
           const easedPos = easeOutElasticSoft(raw);
           const easedSpin = easeOutQuart(raw);
-          applyFrameTransform(origin, easedPos, easedSpin, raw, false);
+          applyPolaroidTransform(origin, easedPos, easedSpin, raw, false);
         }
 
         if (raw < 1) {
@@ -223,7 +443,17 @@ export const PhotoLightbox: React.FC<Props> = ({
 
       animFrameRef.current = window.requestAnimationFrame(step);
     },
-    [applyFrameTransform, closeDuration, openDuration, getCurrentOrigin, origin, onClose]
+    [
+      applyPolaroidTransform,
+      applyUnboxFrame,
+      closeDuration,
+      openDuration,
+      isFirstOpen,
+      prefersReducedMotion,
+      getCurrentOrigin,
+      origin,
+      onClose,
+    ]
   );
 
   // Subtle living zero-gravity float while the Polaroid is open
@@ -251,11 +481,16 @@ export const PhotoLightbox: React.FC<Props> = ({
   useEffect(() => {
     if (!photo) return;
     closeStartedRef.current = false;
+    fanfarePlayedRef.current = false;
     setIsClosing(false);
     setIsPresented(false);
     idleOffsetRef.current = { dy: 0, rotZ: 0, rotY: 0 };
 
-    applyFrameTransform(origin, 0, 0, 0, false);
+    if (isFirstOpen && !prefersReducedMotion) {
+      applyUnboxFrame(origin, 0);
+    } else {
+      applyPolaroidTransform(origin, 0, 0, 0, false);
+    }
 
     animFrameRef.current = window.requestAnimationFrame(() => {
       runAnimation(false);
@@ -267,7 +502,7 @@ export const PhotoLightbox: React.FC<Props> = ({
         animFrameRef.current = null;
       }
     };
-  }, [photo?.id, origin, applyFrameTransform, runAnimation]);
+  }, [photo?.id, origin, isFirstOpen, prefersReducedMotion, applyUnboxFrame, applyPolaroidTransform, runAnimation]);
 
   const handleClose = useCallback(() => {
     if (!photo || closeStartedRef.current) return;
@@ -286,6 +521,8 @@ export const PhotoLightbox: React.FC<Props> = ({
 
   if (!photo) return null;
 
+  const giftStyle = getSecretGiftStyle(packetVariant);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none"
@@ -299,6 +536,138 @@ export const PhotoLightbox: React.FC<Props> = ({
         style={{ opacity: 0, willChange: 'opacity' }}
       />
 
+      {/* FIRST-TIME UNBOXING LAYER: Champagne Light Burst + 16 Golden Star Sparks + 3D Velvet Gift Box */}
+      {isFirstOpen && (
+        <>
+          {/* Radiant golden bloom bursting from inside the unsealed gift */}
+          <div
+            ref={giftFlashRef}
+            className="pointer-events-none absolute z-[50] h-64 w-64 rounded-full"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(255,254,240,0.96) 0%, rgba(253,224,120,0.68) 32%, rgba(245,158,11,0.18) 65%, rgba(245,158,11,0) 100%)',
+              opacity: 0,
+              willChange: 'transform, opacity',
+            }}
+          />
+
+          {/* 16 GPU-composited golden firework star sparks */}
+          <div className="pointer-events-none absolute z-[52] flex items-center justify-center">
+            {UNBOX_SPARKS.map((sp, idx) => (
+              <span
+                key={idx}
+                ref={(el) => {
+                  sparkRefs.current[idx] = el;
+                }}
+                className="absolute select-none leading-none"
+                style={{
+                  fontSize: `${sp.size}px`,
+                  color: sp.gold ? '#fde047' : '#fffbeb',
+                  textShadow: sp.gold
+                    ? '0 0 12px rgba(251, 191, 36, 0.95)'
+                    : '0 0 10px rgba(255, 255, 255, 0.95)',
+                  opacity: 0,
+                  willChange: 'transform, opacity',
+                }}
+              >
+                ✦
+              </span>
+            ))}
+          </div>
+
+          {/* 3D Couture Velvet & Gold-Ribbon Secret Gift Box */}
+          <div
+            ref={giftBoxRef}
+            className="pointer-events-none absolute z-[50] flex flex-col items-center justify-center"
+            style={{
+              width: '216px',
+              height: '204px',
+              transformStyle: 'preserve-3d',
+              opacity: 0,
+              willChange: 'transform, opacity',
+            }}
+          >
+            {/* Hinged 3D Ribboned Lid */}
+            <div
+              ref={giftLidRef}
+              className="relative z-20 h-[52px] w-[228px] rounded-[14px] border shadow-[0_14px_34px_rgba(0,0,0,0.65)]"
+              style={{
+                background: giftStyle.lidGradient,
+                borderColor: giftStyle.borderColor,
+                transformOrigin: 'center bottom',
+                willChange: 'transform, opacity',
+              }}
+            >
+              {/* Top specular gold rim */}
+              <div className="absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-amber-100/85 to-transparent" />
+              {/* Vertical ribbon band on lid */}
+              <div
+                className="absolute inset-y-0 left-1/2 w-[26px] -translate-x-1/2 shadow-[0_0_12px_rgba(253,224,138,0.35)]"
+                style={{ background: giftStyle.ribbonColor }}
+              />
+              {/* Sculpted 3D Golden Satin Bow crowning the lid */}
+              <svg
+                width="76"
+                height="44"
+                viewBox="0 0 76 44"
+                fill="none"
+                className="absolute -top-[30px] left-1/2 -translate-x-1/2 drop-shadow-[0_4px_12px_rgba(251,191,36,0.55)]"
+              >
+                <path
+                  d="M38 30C28 24 12 24 10 14C8.5 6.5 18 3.5 26 9.5C32 14 35.5 22 38 30Z"
+                  fill="url(#unboxBowGrad)"
+                  stroke="#FFFBEB"
+                  strokeWidth="1.2"
+                />
+                <path
+                  d="M38 30C48 24 64 24 66 14C67.5 6.5 58 3.5 50 9.5C44 14 40.5 22 38 30Z"
+                  fill="url(#unboxBowGrad)"
+                  stroke="#FFFBEB"
+                  strokeWidth="1.2"
+                />
+                <circle cx="38" cy="29" r="6.5" fill="#FEF08A" stroke="#FFFBEB" strokeWidth="1.2" />
+                <defs>
+                  <linearGradient id="unboxBowGrad" x1="10" y1="6" x2="66" y2="30" gradientUnits="userSpaceOnUse">
+                    <stop stopColor="#FFFBEB" />
+                    <stop offset="0.45" stopColor="#FDE047" />
+                    <stop offset="1" stopColor="#B45309" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </div>
+
+            {/* Gift Box Body with Crossed Satin Ribbons & Wax Seal */}
+            <div
+              className="relative -mt-1.5 flex h-[156px] w-[212px] items-center justify-center overflow-hidden rounded-b-[18px] rounded-t-[6px] border border-t-0 shadow-[0_28px_72px_rgba(0,0,0,0.85)]"
+              style={{
+                background: giftStyle.bodyGradient,
+                borderColor: giftStyle.borderColor,
+                boxShadow: `0 28px 72px rgba(0,0,0,0.85), 0 0 48px ${giftStyle.glowRgba}`,
+              }}
+            >
+              {/* Warm golden interior glow peeking from top seam */}
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-amber-200/35 to-transparent" />
+              {/* Crossed Vertical & Horizontal Gold Satin Ribbons */}
+              <div
+                className="pointer-events-none absolute inset-y-0 left-1/2 w-[26px] -translate-x-1/2"
+                style={{ background: giftStyle.ribbonColor }}
+              />
+              <div
+                className="pointer-events-none absolute inset-x-0 top-1/2 h-[22px] -translate-y-1/2 opacity-95"
+                style={{ background: giftStyle.ribbonColor }}
+              />
+              {/* Embossed Golden Wax Seal Medallion */}
+              <div
+                className="relative z-10 flex h-12 w-12 items-center justify-center rounded-full border border-amber-100/80 shadow-[0_6px_18px_rgba(0,0,0,0.55),0_0_20px_rgba(251,191,36,0.55)]"
+                style={{ background: giftStyle.sealBg }}
+              >
+                <span className="text-lg text-amber-950/90 drop-shadow-[0_1px_0_rgba(255,255,255,0.65)]">✦</span>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
       {/* Double-Sided 3D Flipping Polaroid Container */}
       <div
         ref={cardRef}
@@ -309,7 +678,7 @@ export const PhotoLightbox: React.FC<Props> = ({
           height: `${dims.height}px`,
           transformOrigin: 'center center',
           transformStyle: 'preserve-3d',
-          willChange: 'transform',
+          willChange: 'transform, opacity',
         }}
       >
         {/* FRONT FACE — Luxury Smoked-Glass & Champagne Gold Polaroid */}

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { MemoryPhoto, HandGestureState, PhotoTransitionOrigin } from '../types';
+import { getSecretGiftStyle } from '../config/giftStyles';
 import { chimeAudio } from '../utils/audio';
 
 const TAU = Math.PI * 2;
@@ -11,6 +12,8 @@ interface OrbitMeta {
   speedFactor: number; // subtle non-homogeneous drift variation
   baseTilt: number;
   phase: number;
+  entranceDelay: number; // staggered post-portrait bloom delay (0..0.38s)
+  variantIndex: number; // luxury velvet packet color index
 }
 
 function clamp01(value: number): number {
@@ -37,6 +40,7 @@ function getPhotoOrigin(
 interface Props {
   photos: MemoryPhoto[];
   selectedPhotoId?: string;
+  openedPhotoIds: Set<string>;
   yaw: number;
   pitch: number;
   width: number;
@@ -47,7 +51,7 @@ interface Props {
   treeIsDispersed: boolean;
   portraitReady: boolean;
   gestureState: HandGestureState;
-  onSelectPhoto: (photo: MemoryPhoto, origin?: PhotoTransitionOrigin) => void;
+  onSelectPhoto: (photo: MemoryPhoto, origin?: PhotoTransitionOrigin, variantIndex?: number) => void;
   onPhotoOriginUpdate: (photoId: string, origin: PhotoTransitionOrigin) => void;
   isPhotoOpen: boolean;
   isPhotoClosing: boolean;
@@ -57,6 +61,7 @@ interface Props {
 export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   photos,
   selectedPhotoId,
+  openedPhotoIds,
   yaw,
   pitch: _pitch,
   width,
@@ -83,7 +88,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   const photoOrbitMetaRef = useRef<Map<string, OrbitMeta>>(new Map());
   const photoIdsRef = useRef('');
 
-  // Smooth 3D orbital flywheel state with dual Edge-Zone Continuous Spin + Smart Globe-Flick inertia!
+  // Smooth 3D orbital flywheel state + delayed post-portrait entrance clock!
   const frameStateRef = useRef({
     lastTime: performance.now(),
     orbitTime: 0,
@@ -94,6 +99,8 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     lastFlickDir: 0,
     lastFlickAt: 0,
     activeEdgeSpinDir: 0, // -1 left, 0 none, +1 right
+    portraitSettledElapsed: 0, // waits after Chiara's face fully appears before gracefully revealing secret packets!
+    hideFade: 0, // smooth 0..1 master visibility of orbiting packets
   });
 
   const frameState = frameStateRef.current;
@@ -102,9 +109,24 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   frameState.lastTime = now;
   frameState.orbitTime += deltaTime;
 
-  const revealProgress = clamp01((scatter - 0.35) / 0.55);
-  const photoVisibility = revealProgress * revealProgress * (3 - 2 * revealProgress);
-  const photosReady = introProgress >= 0.85 && scatter >= 0.72;
+  // DELAYED GRACEFUL ENTRANCE AFTER CHIARA'S FACE COMPLETELY APPEARS:
+  // 1. Wait until scatter >= 0.96 (Chiara's face is 100% crystallized!)
+  // 2. Give her glowing portrait an uninterrupted ~0.38s hero moment
+  // 3. Stagger-bloom each secret gift packet gracefully around her over ~1.15s!
+  // 4. When returning to tree (scatter < 0.92), smoothly clear the orbit right away!
+  if (introProgress >= 0.92 && scatter >= 0.96) {
+    frameState.portraitSettledElapsed += deltaTime;
+    const rawMaster = clamp01((frameState.portraitSettledElapsed - 0.36) / 0.95);
+    frameState.hideFade = rawMaster;
+  } else {
+    frameState.portraitSettledElapsed = 0;
+    frameState.hideFade = Math.max(0, frameState.hideFade - deltaTime * 5.2);
+  }
+
+  const photoVisibility =
+    frameState.hideFade * frameState.hideFade * (3 - 2 * frameState.hideFade);
+  const photosReady =
+    introProgress >= 0.92 && scatter >= 0.96 && frameState.portraitSettledElapsed >= 0.72;
 
   frameState.activeEdgeSpinDir = 0;
 
@@ -220,17 +242,20 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
         speedFactor,
         baseTilt,
         phase: index * 1.73 + h1 * TAU,
+        entranceDelay: Math.min(0.42, (index / Math.max(1, count)) * 0.42),
+        variantIndex: index,
       });
     });
     photoOrbitMetaRef.current = metas;
     photoIdsRef.current = photoIds;
   }
 
-  const cardVisualBaseW = width < 640 ? 104 : 126;
-  const baseRadiusX = Math.min(width * 0.39, Math.max(175, width * 0.35));
+  // Refined, jewel-like miniature proportions so orbiting gifts/cards frame Chiara gracefully without feeling bulky!
+  const cardVisualBaseW = width < 640 ? 78 : 92;
+  const baseRadiusX = Math.min(width * 0.40, Math.max(168, width * 0.36));
 
   const projectedCards = photos
-    .map((photo) => {
+    .map((photo, index) => {
       const meta = photoOrbitMetaRef.current.get(photo.id)!;
       // Combine global hand-driven orbitAngle + subtle per-card organic non-homogeneous drift
       const organicDrift = orbitTime * 0.06 * (meta.speedFactor - 1);
@@ -249,17 +274,24 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       // - Front cards glide slightly lower (framing Chiara without blocking her eyes!)
       // - Side cards float at ergonomic hand height
       // - Back cards rise softly behind her hair as they fade away!
-      const bobY = Math.sin(orbitTime * 0.85 + meta.phase) * 9;
+      const bobY = Math.sin(orbitTime * 0.85 + meta.phase) * 8;
       const rawY =
-        height * 0.46 +
-        meta.heightTier * height * 0.165 +
-        nz * height * 0.105 +
+        height * 0.47 +
+        meta.heightTier * height * 0.16 +
+        nz * height * 0.11 +
         bobY;
-      const screenY = Math.max(height * 0.14, Math.min(height * 0.76, rawY));
+      const screenY = Math.max(height * 0.15, Math.min(height * 0.77, rawY));
 
-      // True 3D perspective scale: smaller behind Chiara (0.60), larger in front (0.94)
+      // Per-card staggered entrance bloom AFTER Chiara's portrait has appeared!
+      const cardRawEntrance =
+        frameState.portraitSettledElapsed > 0
+          ? clamp01((frameState.portraitSettledElapsed - 0.36 - meta.entranceDelay) / 0.68)
+          : frameState.hideFade;
+      const cardEntrance = cardRawEntrance * cardRawEntrance * (3 - 2 * cardRawEntrance);
+
+      // True 3D perspective scale: delicate behind Chiara (0.60), sleek in front (0.94)
       const depthNorm = (nz + 1) * 0.5; // 0 (back) .. 1 (front)
-      const scale = 0.58 + depthNorm * 0.36;
+      const scale = (0.60 + depthNorm * 0.34) * (0.64 + 0.36 * cardEntrance);
 
       // TRUE 3D OCCLUSION FADE BEHIND CHIARA:
       // Smoothly fades to 0 as a card curves behind Chiara's 3D silhouette (nz < 0.18 & |nx| inside body width)
@@ -268,29 +300,31 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       const silhouetteMask = clamp01((0.88 - Math.abs(nx)) / 0.50);
       const occlusionOpacity = clamp01(1 - behindDepth * (0.22 + 0.96 * silhouetteMask));
 
-      // Natural 3D Polaroid orientation tangent to the orbit
+      // Natural 3D orientation tangent to the orbit + subtle entrance spin-in!
       const tilt = meta.baseTilt + Math.sin(orbitTime * 0.55 + meta.phase) * 1.4;
-      const yaw3d = -nx * 28 * (nz >= 0 ? 1 : -0.65);
+      const yaw3d = -nx * 28 * (nz >= 0 ? 1 : -0.65) + (1 - cardEntrance) * 70;
 
       const cardWidth = cardVisualBaseW * scale;
-      const isInteractive = occlusionOpacity >= 0.42 && nz >= -0.22;
+      const isInteractive = occlusionOpacity >= 0.42 && nz >= -0.22 && cardEntrance >= 0.65;
       const dxCursor = Math.abs(screenX - cursorScreenX);
       const dyCursor = Math.abs(screenY - cursorScreenY);
       const cursorDist = Math.hypot(dxCursor, dyCursor);
       // Generous proximity halo starts slowing the card as your pinch-ready hand approaches!
       const isNearForSlowdown =
         isInteractive &&
-        dxCursor <= cardWidth * 1.32 &&
-        dyCursor <= cardWidth * 1.24 + 26;
+        dxCursor <= cardWidth * 1.42 &&
+        dyCursor <= cardWidth * 1.38 + 26;
       // Crisp hover target highlights the exact card that will open on actual pinch contact!
       const isUnderCursor =
         isInteractive &&
-        dxCursor <= cardWidth * 1.0 &&
-        dyCursor <= cardWidth * 0.96 + 20;
+        dxCursor <= cardWidth * 1.12 &&
+        dyCursor <= cardWidth * 1.10 + 22;
 
       const proj = { x: screenX, y: screenY, z: nz * 6, scale };
       return {
         photo,
+        index,
+        variantIndex: meta.variantIndex,
         proj,
         screenX,
         screenY,
@@ -298,6 +332,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
         tilt,
         yaw3d,
         nz,
+        cardEntrance,
         occlusionOpacity,
         isInteractive,
         isNearForSlowdown,
@@ -415,7 +450,8 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
           photoUnderCursorCard.tilt,
           photoUnderCursorCard.yaw3d,
           cardVisualBaseW * photoUnderCursorCard.scale
-        )
+        ),
+        photoUnderCursorCard.variantIndex
       );
     }
   }, [
@@ -573,11 +609,12 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
         </div>
       )}
 
-      {/* 3D Orbiting Smoked-Glass & Gold Polaroid Cards around Chiara */}
+      {/* 3D Orbiting Secret Gift Packets (unopened) & Revealed Miniature Polaroids (opened) around Chiara */}
       {(photoVisibility > 0.001 || isPhotoOpen || isPhotoClosing) &&
         projectedCards.map(
           ({
             photo,
+            variantIndex,
             proj,
             screenX,
             screenY,
@@ -585,6 +622,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
             tilt,
             yaw3d,
             nz,
+            cardEntrance,
             occlusionOpacity,
             isInteractive,
             isUnderCursor,
@@ -595,20 +633,22 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                 ? 0
                 : isSelectedPhotoOpen
                   ? 0
-                  : photoVisibility * occlusionOpacity;
+                  : cardEntrance * occlusionOpacity;
 
-            // Skip painting fully occluded cards behind Chiara's silhouette (zero wasted GPU blur/paint!)
+            // Skip painting fully occluded or not-yet-entered cards (zero wasted GPU blur/paint!)
             if (opacity <= 0.015 && !isSelectedPhotoOpen) {
               return null;
             }
 
+            const isOpened = openedPhotoIds.has(photo.id);
+            const giftStyle = getSecretGiftStyle(variantIndex);
             const isHoveredByHand =
               gestureState.hasHand &&
               isUnderCursor &&
               photoUnderCursor?.id === photo.id &&
               photosReady &&
               !isPhotoOpen;
-            const activeScale = isHoveredByHand ? baseScale * 1.18 : baseScale;
+            const activeScale = isHoveredByHand ? baseScale * 1.16 : baseScale;
             const activeTilt = isHoveredByHand ? 0 : tilt;
             const activeYaw = isHoveredByHand ? 0 : yaw3d;
 
@@ -643,7 +683,8 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                       activeTilt,
                       activeYaw,
                       cardVisualBaseW * activeScale
-                    )
+                    ),
+                    variantIndex
                   );
                 }}
                 ref={(element) => {
@@ -666,51 +707,147 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                   willChange: 'transform, opacity',
                 }}
               >
-                <div
-                  className={`relative w-[104px] sm:w-[126px] rounded-[16px] border p-2 pb-2.5 backdrop-blur-md transition-shadow duration-200 bg-gradient-to-b from-[#1a1d2a]/88 via-[#0f121b]/92 to-[#090b10]/96 ring-1 ring-inset ${isHoveredByHand
-                    ? 'border-amber-200 ring-amber-200/45 shadow-[0_18px_42px_rgba(0,0,0,0.78),0_0_32px_rgba(251,191,36,0.75)]'
-                    : 'border-amber-200/40 ring-white/10 shadow-[0_14px_34px_rgba(0,0,0,0.72),0_0_18px_rgba(251,191,36,0.16)] group-hover:border-amber-200/90 group-hover:shadow-[0_18px_40px_rgba(0,0,0,0.75),0_0_28px_rgba(251,191,36,0.55)]'
-                    }`}
-                >
-                  {/* Top specular champagne reflection */}
-                  <div className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/75 to-transparent" />
-
-                  {/* Polaroid Photo Window */}
-                  <div className="relative w-full aspect-[4/3] rounded-[10px] overflow-hidden border border-amber-100/20 bg-black/85 shadow-inner">
-                    <img
-                      src={photo.url}
-                      alt={photo.title}
-                      className="w-full h-full object-cover"
-                      draggable={false}
-                    />
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.04] to-amber-100/[0.12]" />
-
-                    {/* Magnetic Hand Hover Prompt Badge */}
-                    <div
-                      className={`pointer-events-none absolute bottom-1.5 right-1.5 rounded-full border px-2 py-0.5 text-[9px] font-semibold tracking-wide shadow-md backdrop-blur-sm transition-all duration-150 ${
-                        isHoveredByHand
-                          ? isPinchReady
-                            ? 'border-amber-200 bg-amber-400/30 text-amber-50 opacity-100 scale-105 shadow-[0_0_12px_rgba(251,191,36,0.55)]'
-                            : 'border-amber-200/70 bg-black/75 text-amber-100 opacity-100 scale-100'
-                          : 'border-amber-200/70 bg-black/75 text-amber-100 opacity-0 scale-90'
-                      }`}
+                {!isOpened ? (
+                  /* UNOPENED: Couture Sealed Secret Christmas Gift Packet */
+                  <div className="relative w-[78px] sm:w-[92px] pt-2">
+                    {/* Sculpted miniature golden ribbon bow crowning the sealed packet */}
+                    <svg
+                      width="34"
+                      height="18"
+                      viewBox="0 0 76 44"
+                      fill="none"
+                      className="pointer-events-none absolute -top-1 left-1/2 z-20 -translate-x-1/2 drop-shadow-[0_2px_6px_rgba(251,191,36,0.55)]"
                     >
-                      {isPinchReady ? '🤏 Pizzica' : '🤏 Apri'}
+                      <path
+                        d="M38 30C28 24 12 24 10 14C8.5 6.5 18 3.5 26 9.5C32 14 35.5 22 38 30Z"
+                        fill="#FDE68A"
+                        stroke="#FFFBEB"
+                        strokeWidth="2.2"
+                      />
+                      <path
+                        d="M38 30C48 24 64 24 66 14C67.5 6.5 58 3.5 50 9.5C44 14 40.5 22 38 30Z"
+                        fill="#FDE68A"
+                        stroke="#FFFBEB"
+                        strokeWidth="2.2"
+                      />
+                      <circle cx="38" cy="29" r="6.5" fill="#FEF08A" stroke="#FFFBEB" strokeWidth="2" />
+                    </svg>
+
+                    <div
+                      className={`relative overflow-hidden rounded-[13px] border p-1.5 pb-2 transition-shadow duration-200 ring-1 ring-inset ${
+                        isHoveredByHand
+                          ? 'border-amber-200 ring-amber-200/55 shadow-[0_14px_34px_rgba(0,0,0,0.8),0_0_28px_rgba(251,191,36,0.82)]'
+                          : 'ring-white/10 shadow-[0_12px_28px_rgba(0,0,0,0.72),0_0_16px_rgba(251,191,36,0.18)] group-hover:border-amber-200 group-hover:shadow-[0_16px_34px_rgba(0,0,0,0.8),0_0_24px_rgba(251,191,36,0.62)]'
+                      }`}
+                      style={{
+                        background: giftStyle.bodyGradient,
+                        borderColor: isHoveredByHand ? '#fde68a' : giftStyle.borderColor,
+                      }}
+                    >
+                      {/* Top gift lid seam & specular reflection */}
+                      <div
+                        className="pointer-events-none absolute inset-x-0 top-0 h-[17px] border-b border-black/35"
+                        style={{ background: giftStyle.lidGradient }}
+                      />
+                      <div className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-amber-100/80 to-transparent" />
+
+                      {/* Crossed Metallic Golden Satin Ribbons */}
+                      <div
+                        className="pointer-events-none absolute inset-y-0 left-1/2 w-[10px] -translate-x-1/2 opacity-95 shadow-[0_0_8px_rgba(253,224,138,0.28)]"
+                        style={{ background: giftStyle.ribbonColor }}
+                      />
+                      <div
+                        className="pointer-events-none absolute inset-x-0 top-[44%] h-[9px] -translate-y-1/2 opacity-95"
+                        style={{ background: giftStyle.ribbonColor }}
+                      />
+
+                      {/* Sealed Mystery Window with Embossed Wax Seal */}
+                      <div className="relative flex aspect-[4/3] w-full items-center justify-center rounded-[8px]">
+                        <div
+                          className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full border border-amber-100/85 shadow-[0_3px_10px_rgba(0,0,0,0.55),0_0_12px_rgba(251,191,36,0.55)] transition-transform duration-200 ${
+                            isHoveredByHand ? 'scale-110' : 'scale-100'
+                          }`}
+                          style={{ background: giftStyle.sealBg }}
+                        >
+                          <span className="text-[11px] leading-none text-amber-950/90">✦</span>
+                        </div>
+
+                        {/* Magnetic Hover Prompt Badge */}
+                        <div
+                          className={`pointer-events-none absolute bottom-0.5 right-0.5 z-20 rounded-full border px-1.5 py-0.5 text-[8px] font-semibold tracking-wide shadow-md backdrop-blur-sm transition-all duration-150 ${
+                            isHoveredByHand
+                              ? isPinchReady
+                                ? 'border-amber-200 bg-amber-400/35 text-amber-50 opacity-100 scale-105 shadow-[0_0_10px_rgba(251,191,36,0.6)]'
+                                : 'border-amber-200/75 bg-black/80 text-amber-100 opacity-100 scale-100'
+                              : 'border-amber-200/70 bg-black/75 text-amber-100 opacity-0 scale-90'
+                          }`}
+                        >
+                          {isPinchReady ? '🎁 Scarta' : '🎁 Apri'}
+                        </div>
+                      </div>
+
+                      {/* Mysterious Sealed Label (never spoils the hidden memory!) */}
+                      <div className="relative z-10 mt-1.5 flex items-center justify-center gap-1 rounded-full bg-black/45 px-1.5 py-0.5">
+                        <span className="text-[7px] text-amber-300/85">✦</span>
+                        <p
+                          className="truncate text-center text-[9px] italic tracking-wider text-amber-100/90"
+                          style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                        >
+                          Segreto
+                        </p>
+                        <span className="text-[7px] text-amber-300/85">✦</span>
+                      </div>
                     </div>
                   </div>
+                ) : (
+                  /* OPENED: Refined Miniature Smoked-Glass & Gold Polaroid showing the revealed photo! */
+                  <div
+                    className={`relative w-[78px] sm:w-[92px] rounded-[13px] border p-1.5 pb-2 backdrop-blur-md transition-shadow duration-200 bg-gradient-to-b from-[#1a1d2a]/88 via-[#0f121b]/92 to-[#090b10]/96 ring-1 ring-inset ${
+                      isHoveredByHand
+                        ? 'border-amber-200 ring-amber-200/45 shadow-[0_14px_34px_rgba(0,0,0,0.78),0_0_26px_rgba(251,191,36,0.75)]'
+                        : 'border-amber-200/45 ring-white/10 shadow-[0_12px_28px_rgba(0,0,0,0.72),0_0_14px_rgba(251,191,36,0.16)] group-hover:border-amber-200/90 group-hover:shadow-[0_14px_32px_rgba(0,0,0,0.75),0_0_24px_rgba(251,191,36,0.55)]'
+                    }`}
+                  >
+                    {/* Top specular champagne reflection */}
+                    <div className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/75 to-transparent" />
 
-                  {/* Classic Polaroid Bottom Chin with Romantic Serif Title */}
-                  <div className="mt-2 flex items-center justify-center gap-1 px-0.5">
-                    <span className="text-[8px] text-amber-300/75">✦</span>
-                    <p
-                      className="truncate text-center text-[10.5px] italic tracking-wide text-amber-50/90"
-                      style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
-                    >
-                      {photo.title || 'Ricordo'}
-                    </p>
-                    <span className="text-[8px] text-amber-300/75">✦</span>
+                    {/* Polaroid Photo Window */}
+                    <div className="relative w-full aspect-[4/3] rounded-[8px] overflow-hidden border border-amber-100/20 bg-black/85 shadow-inner">
+                      <img
+                        src={photo.url}
+                        alt={photo.title}
+                        className="w-full h-full object-cover"
+                        draggable={false}
+                      />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.04] to-amber-100/[0.12]" />
+
+                      {/* Magnetic Hand Hover Prompt Badge */}
+                      <div
+                        className={`pointer-events-none absolute bottom-1 right-1 rounded-full border px-1.5 py-0.5 text-[8px] font-semibold tracking-wide shadow-md backdrop-blur-sm transition-all duration-150 ${
+                          isHoveredByHand
+                            ? isPinchReady
+                              ? 'border-amber-200 bg-amber-400/30 text-amber-50 opacity-100 scale-105 shadow-[0_0_10px_rgba(251,191,36,0.55)]'
+                              : 'border-amber-200/70 bg-black/75 text-amber-100 opacity-100 scale-100'
+                            : 'border-amber-200/70 bg-black/75 text-amber-100 opacity-0 scale-90'
+                        }`}
+                      >
+                        {isPinchReady ? '🤏 Pizzica' : '🤏 Apri'}
+                      </div>
+                    </div>
+
+                    {/* Classic Polaroid Bottom Chin with Romantic Serif Title */}
+                    <div className="mt-1.5 flex items-center justify-center gap-0.5 px-0.5">
+                      <span className="text-[7px] text-amber-300/75">✦</span>
+                      <p
+                        className="truncate text-center text-[9px] italic tracking-wide text-amber-50/90"
+                        style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                      >
+                        {photo.title || 'Ricordo'}
+                      </p>
+                      <span className="text-[7px] text-amber-300/75">✦</span>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             );
           }

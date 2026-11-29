@@ -88,6 +88,18 @@ class ChimeAudioEngine {
   }
 
   /**
+   * Plays a delicate ascending crystal music-box shimmer when unwrapping a secret Christmas gift
+   */
+  public playUnboxFanfare() {
+    const notes = [659.25, 783.99, 1046.5, 1318.51]; // E5 -> G5 -> C6 -> E6
+    notes.forEach((freq, idx) => {
+      window.setTimeout(() => {
+        this.playChime(freq, idx === notes.length - 1 ? 0.14 : 0.10);
+      }, idx * 72);
+    });
+  }
+
+  /**
    * Toggle background gentle music box melody
    */
   public setLoop(enable: boolean) {
