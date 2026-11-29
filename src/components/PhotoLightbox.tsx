@@ -724,13 +724,13 @@ export const PhotoLightbox: React.FC<Props> = ({
             </button>
           </div>
 
-          {/* Romantic Polaroid Dedication Chin (Title + Subtitle + Gesture Hint) */}
+          {/* Romantic Polaroid Dedication Chin (Title + Subtitle) */}
           <div
             ref={captionRef}
             className="flex items-end justify-between gap-3 px-2 pt-3.5 pb-0.5"
             style={{ opacity: 0, willChange: 'opacity, transform' }}
           >
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 text-center">
               <h3
                 className="truncate text-lg sm:text-[21px] font-medium italic tracking-wide text-amber-50 drop-shadow-[0_2px_10px_rgba(251,191,36,0.28)]"
                 style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
@@ -743,9 +743,6 @@ export const PhotoLightbox: React.FC<Props> = ({
                 </p>
               )}
             </div>
-            <span className="shrink-0 rounded-full border border-amber-200/30 bg-amber-200/10 px-2.5 py-1 text-[11px] font-medium text-amber-200/90 backdrop-blur-sm">
-              🤏 Pizzica per chiudere
-            </span>
           </div>
         </div>
 

@@ -136,17 +136,18 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
 
   const isPinchReady = gestureState.hasHand && gestureState.isPinchReady;
   const isPinchOrReady = gestureState.hasHand && (gestureState.isPinchReady || gestureState.isPinching);
+  const isOpenPalm = gestureState.hasHand && gestureState.gesture === 'open_palm';
 
   if (photosReady && !isPhotoOpen) {
-    // ONLY slow down the orbit when near a Polaroid AND shaped in a pinch-ready pose (thumb & index poised, NOT open palm)!
-    // When hand is OPEN (open_palm), NEVER slow down — keep full speed + edge acceleration + flick!
+    // ONLY slow down the orbit when near a packet/photo AND in pinch-ready / pinch pose!
+    // ONLY an OPEN PALM (open_palm) can accelerate/spin the orbit; holding pinch-ready NEVER moves or speeds up cards!
     const shouldSlowForPinch = nearCardForSlowdownRef.current && isPinchOrReady;
 
-    if (gestureState.hasHand && gestureState.gesture !== 'fist' && !gestureState.isPinching) {
+    if (isOpenPalm) {
       const gx = gestureState.deltaX;
 
-      // 1. SMART GLOBE-FLICK IMPULSE (flick right/left right in the center of the webcam without leaving FOV!)
-      if (!shouldSlowForPinch && Math.abs(gx) > 0.005 && gx !== frameState.lastDeltaX) {
+      // 1. SMART GLOBE-FLICK IMPULSE (ONLY with open palm!)
+      if (Math.abs(gx) > 0.005 && gx !== frameState.lastDeltaX) {
         const swipeDir = Math.sign(gx);
         const sinceLastFlick = now - frameState.lastFlickAt;
         // Ignore gentle return-stroke right after a strong flick so repositioning your hand never cancels spin!
@@ -170,41 +171,38 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       }
       frameState.lastDeltaX = gx;
 
-      // 2. CONTINUOUS EDGE-ZONE JOYSTICK SPIN:
-      // Active whenever NOT braking for a pinch-ready aim (so an OPEN hand ALWAYS accelerates smoothly!)
-      if (!shouldSlowForPinch) {
-        const cxNorm = gestureState.cursorX;
-        if (cxNorm > 0.68) {
-          const strength = clamp01((cxNorm - 0.68) / 0.24);
-          const targetEdgeSpeed = 0.60 + strength * strength * 2.4;
-          frameState.spinVelocity += (targetEdgeSpeed - frameState.spinVelocity) * Math.min(1, deltaTime * 4.8);
-          frameState.activeEdgeSpinDir = 1;
-        } else if (cxNorm < 0.32) {
-          const strength = clamp01((0.32 - cxNorm) / 0.24);
-          const targetEdgeSpeed = -(0.60 + strength * strength * 2.4);
-          frameState.spinVelocity += (targetEdgeSpeed - frameState.spinVelocity) * Math.min(1, deltaTime * 4.8);
-          frameState.activeEdgeSpinDir = -1;
-        }
+      // 2. CONTINUOUS EDGE-ZONE JOYSTICK SPIN (ONLY with open palm!)
+      const cxNorm = gestureState.cursorX;
+      if (cxNorm > 0.68) {
+        const strength = clamp01((cxNorm - 0.68) / 0.24);
+        const targetEdgeSpeed = 0.60 + strength * strength * 2.4;
+        frameState.spinVelocity += (targetEdgeSpeed - frameState.spinVelocity) * Math.min(1, deltaTime * 4.8);
+        frameState.activeEdgeSpinDir = 1;
+      } else if (cxNorm < 0.32) {
+        const strength = clamp01((0.32 - cxNorm) / 0.24);
+        const targetEdgeSpeed = -(0.60 + strength * strength * 2.4);
+        frameState.spinVelocity += (targetEdgeSpeed - frameState.spinVelocity) * Math.min(1, deltaTime * 4.8);
+        frameState.activeEdgeSpinDir = -1;
       }
     } else {
       frameState.lastDeltaX = 0;
     }
 
-    // Also allow mouse/touch drag rotation from the canvas to spin the Polaroid ring
+    // Also allow mouse/touch drag rotation from the canvas (disabled while aiming with pinch-ready hand!)
     const yawDelta = Math.atan2(
       Math.sin(yaw - frameState.lastYaw),
       Math.cos(yaw - frameState.lastYaw)
     );
-    if (Math.abs(yawDelta) > 0.004 && Math.abs(yawDelta) < 0.35) {
+    if (!isPinchOrReady && Math.abs(yawDelta) > 0.004 && Math.abs(yawDelta) < 0.35) {
       frameState.orbitAngle += yawDelta * 0.55;
     }
     frameState.lastYaw = yaw;
 
-    // Smoothly brake orbit ONLY when poised in pinch-ready near a card; open palm keeps full lively orbital speed!
+    // Smoothly brake orbit ONLY when poised in pinch-ready near a packet/photo; otherwise gentle natural orbit!
     const baseOrbitSpeed = shouldSlowForPinch ? 0.018 : 0.22;
     frameState.orbitAngle += (baseOrbitSpeed + frameState.spinVelocity) * deltaTime;
 
-    const dampingRate = shouldSlowForPinch ? 9.5 : frameState.activeEdgeSpinDir !== 0 ? 0.35 : 1.25;
+    const dampingRate = shouldSlowForPinch ? 9.5 : frameState.activeEdgeSpinDir !== 0 ? 0.35 : 1.4;
     frameState.spinVelocity *= Math.exp(-deltaTime * dampingRate);
     if (Math.abs(frameState.spinVelocity) < 0.006) frameState.spinVelocity = 0;
   } else {
@@ -775,19 +773,6 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                         >
                           <span className="text-[11px] leading-none text-amber-950/90">✦</span>
                         </div>
-
-                        {/* Magnetic Hover Prompt Badge */}
-                        <div
-                          className={`pointer-events-none absolute bottom-0.5 right-0.5 z-20 rounded-full border px-1.5 py-0.5 text-[8px] font-semibold tracking-wide shadow-md backdrop-blur-sm transition-all duration-150 ${
-                            isHoveredByHand
-                              ? isPinchReady
-                                ? 'border-amber-200 bg-amber-400/35 text-amber-50 opacity-100 scale-105 shadow-[0_0_10px_rgba(251,191,36,0.6)]'
-                                : 'border-amber-200/75 bg-black/80 text-amber-100 opacity-100 scale-100'
-                              : 'border-amber-200/70 bg-black/75 text-amber-100 opacity-0 scale-90'
-                          }`}
-                        >
-                          {isPinchReady ? '🎁 Scarta' : '🎁 Apri'}
-                        </div>
                       </div>
 
                       {/* Mysterious Sealed Label (never spoils the hidden memory!) */}
@@ -824,19 +809,6 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                         draggable={false}
                       />
                       <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.04] to-amber-100/[0.12]" />
-
-                      {/* Magnetic Hand Hover Prompt Badge */}
-                      <div
-                        className={`pointer-events-none absolute bottom-1 right-1 rounded-full border px-1.5 py-0.5 text-[8px] font-semibold tracking-wide shadow-md backdrop-blur-sm transition-all duration-150 ${
-                          isHoveredByHand
-                            ? isPinchReady
-                              ? 'border-amber-200 bg-amber-400/30 text-amber-50 opacity-100 scale-105 shadow-[0_0_10px_rgba(251,191,36,0.55)]'
-                              : 'border-amber-200/70 bg-black/75 text-amber-100 opacity-100 scale-100'
-                            : 'border-amber-200/70 bg-black/75 text-amber-100 opacity-0 scale-90'
-                        }`}
-                      >
-                        {isPinchReady ? '🤏 Pizzica' : '🤏 Apri'}
-                      </div>
                     </div>
 
                     {/* Classic Polaroid Bottom Chin with Romantic Serif Title */}

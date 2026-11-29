@@ -95,8 +95,16 @@ const ChristmasScene = React.memo<ChristmasSceneProps>(({
       <ChristmasTreeCanvas
         ref={canvasRef}
         settings={settings}
-        gestureDeltaX={gestureState.hasHand ? gestureState.deltaX : 0}
-        gestureDeltaY={gestureState.hasHand ? gestureState.deltaY : 0}
+        gestureDeltaX={
+          gestureState.hasHand && !gestureState.isPinchReady && !gestureState.isPinching
+            ? gestureState.deltaX
+            : 0
+        }
+        gestureDeltaY={
+          gestureState.hasHand && !gestureState.isPinchReady && !gestureState.isPinching
+            ? gestureState.deltaY
+            : 0
+        }
         onPortraitStatusUpdate={onPortraitStatusUpdate}
         onCameraUpdate={handleCameraUpdate}
       />
