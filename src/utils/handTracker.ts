@@ -60,8 +60,6 @@ class HandTrackerEngine {
   private smoothCursorY: number | null = null;
   private isPinching: boolean = false;
   private smoothedPinchDistance: number | null = null;
-  private pinchPeakDistance: number = 1;
-  private pinchPeakTime: number = 0;
   private pinchLastStrictTime: number = 0;
   private pinchStartFrames: number = 0;
   private smoothDeltaX: number = 0;
@@ -205,8 +203,6 @@ class HandTrackerEngine {
     this.smoothCursorY = null;
     this.isPinching = false;
     this.smoothedPinchDistance = null;
-    this.pinchPeakDistance = 1;
-    this.pinchPeakTime = 0;
     this.pinchLastStrictTime = 0;
     this.pinchStartFrames = 0;
     this.lastVideoTime = -1;
@@ -275,8 +271,6 @@ class HandTrackerEngine {
       this.smoothCursorY = null;
       this.isPinching = false;
       this.smoothedPinchDistance = null;
-      this.pinchPeakDistance = 1;
-      this.pinchPeakTime = 0;
       this.pinchLastStrictTime = 0;
       this.pinchStartFrames = 0;
       this.smoothDeltaX = 0;
@@ -343,12 +337,6 @@ class HandTrackerEngine {
     const normalizedPinchDistance = this.smoothedPinchDistance;
 
     const nowMs = performance.now();
-    // Track recent peak separation (~480ms window) so snapping shut from pinch-ready is unmistakably recognized!
-    if (normalizedPinchDistance >= this.pinchPeakDistance || nowMs - this.pinchPeakTime > 480) {
-      this.pinchPeakDistance = normalizedPinchDistance;
-      this.pinchPeakTime = nowMs;
-    }
-    const closingDrop = this.pinchPeakDistance - normalizedPinchDistance;
 
     // Rock-Steady Anatomical Cursor Anchor (index knuckle 65% + middle knuckle 35%):
     // Moves 1:1 with your hand and stays 100% STILL when opening/closing thumb & index to pinch (zero jump / zero dip!)
@@ -421,14 +409,12 @@ class HandTrackerEngine {
       otherFingersAverage > 0.70 &&
       normalizedPinchDistance > 0.24;
 
-    // STAGE 3: ACTUAL PINCH ACTION (requires bent index + real fingertip contact, ZERO false pinches on open hand!)
-    const isDirectPinchContact = normalizedPinchDistance < 0.30 && !tightFist && !isFlatOpenHand;
-    const isSnapPinchContact =
-      normalizedPinchDistance < 0.36 &&
-      !tightFist &&
-      !isFlatOpenHand &&
-      closingDrop >= 0.10;
-    const pinchContactCandidate = normalizedPinchDistance < 0.33 && !tightFist && !isFlatOpenHand;
+    // STAGE 3: ACTUAL PINCH ACTION — triggers ONLY on genuine fingertip touch (NEVER while merely shaping pinch_ready!)
+    // - Tight physical touch (< 0.21): immediate 1-frame trigger
+    // - Firm physical touch (< 0.25): 2-frame confirm (~88ms) so moving from open_palm -> pinch_ready NEVER false-fires!
+    // - Wide safe pinch_ready buffer (0.25 .. 0.68): slows card smoothly without opening!
+    const isDirectPinchContact = normalizedPinchDistance < 0.21 && !tightFist && !isFlatOpenHand;
+    const pinchContactCandidate = normalizedPinchDistance < 0.25 && !tightFist && !isFlatOpenHand;
     const isFist = tightFist && !isDirectPinchContact;
 
     if (isFist || isFlatOpenHand) {
@@ -437,20 +423,18 @@ class HandTrackerEngine {
       this.pinchStartFrames = 0;
     } else if (this.isPinching) {
       if (pinchContactCandidate) this.pinchLastStrictTime = nowMs;
-      // Crisp immediate release back into pinch_ready as soon as fingertips separate past 0.39!
+      // Crisp immediate release back into pinch_ready as soon as fingertips separate past 0.31!
       const remainsPinched =
-        normalizedPinchDistance < 0.39 &&
+        normalizedPinchDistance < 0.31 &&
         !tightFist &&
-        nowMs - this.pinchLastStrictTime <= 150;
+        nowMs - this.pinchLastStrictTime <= 140;
       if (!remainsPinched) {
         this.isPinching = false;
         this.pinchLastStrictTime = 0;
-        this.pinchPeakDistance = normalizedPinchDistance;
-        this.pinchPeakTime = nowMs;
       }
     } else {
       this.pinchStartFrames = pinchContactCandidate ? this.pinchStartFrames + 1 : 0;
-      if (isDirectPinchContact || isSnapPinchContact || this.pinchStartFrames >= 2) {
+      if (isDirectPinchContact || this.pinchStartFrames >= 2) {
         this.isPinching = true;
         this.pinchLastStrictTime = nowMs;
         this.pinchStartFrames = 0;
