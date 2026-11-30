@@ -60,12 +60,14 @@ function easeInOutCubic(t: number): number {
 
 function getPolaroidShowcaseDimensions(
   hasCaption: boolean,
-  hasCinemaTitle: boolean = false
+  hasCinemaTitle: boolean = false,
+  hasCinemaSubtitle: boolean = false
 ): { width: number; height: number } {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const maxW = Math.min(hasCinemaTitle ? 515 : 540, vw - 40);
-  const maxH = Math.min(hasCinemaTitle ? 585 : 680, vh - (hasCinemaTitle ? 128 : 56));
+  const maxW = Math.min(hasCinemaTitle ? 510 : 540, vw - 40);
+  const topReserve = hasCinemaSubtitle ? 156 : hasCinemaTitle ? 128 : 56;
+  const maxH = Math.min(hasCinemaSubtitle ? 555 : hasCinemaTitle ? 585 : 680, vh - topReserve);
   const chinHeight = hasCaption ? (vw < 640 ? 108 : 118) : 14;
   let width = maxW;
   let height = Math.round((width - 28) * 0.92 + chinHeight + 28);
@@ -138,13 +140,20 @@ export const PhotoLightbox: React.FC<Props> = ({
   );
 
   const cinemaTitle = photo?.cinemaTitle?.trim() || '';
+  const cinemaSubtitle = photo?.cinemaSubtitle?.trim() || '';
   const hasCinemaTitle = Boolean(cinemaTitle);
+  const hasCinemaSubtitle = Boolean(hasCinemaTitle && cinemaSubtitle);
   const hasCinemaTitleRef = useRef(hasCinemaTitle);
   hasCinemaTitleRef.current = hasCinemaTitle;
-  const cinemaWords = useMemo(
-    () => (cinemaTitle ? cinemaTitle.split(/\s+/) : []),
-    [cinemaTitle]
-  );
+  const isCinemaCjk = useMemo(() => /[\u4e00-\u9fff]/.test(cinemaTitle), [cinemaTitle]);
+  const cinemaWords = useMemo(() => {
+    if (!cinemaTitle) return [];
+    // Split CJK titles character-by-character so Chinese cinema quotes flow poetically!
+    if (/[\u4e00-\u9fff]/.test(cinemaTitle) && !/\s/.test(cinemaTitle)) {
+      return Array.from(cinemaTitle);
+    }
+    return cinemaTitle.split(/\s+/);
+  }, [cinemaTitle]);
   const [cinemaPhase, setCinemaPhase] = useState<'none' | 'intro' | 'docked'>('none');
   const cinemaTimersRef = useRef<number[]>([]);
   const cardAnimStartedRef = useRef(false);
@@ -155,7 +164,7 @@ export const PhotoLightbox: React.FC<Props> = ({
   }, []);
 
   const [dims, setDims] = useState<{ width: number; height: number }>(() =>
-    getPolaroidShowcaseDimensions(hasAnyCaptionInDeck || isMultiPhoto, hasCinemaTitle)
+    getPolaroidShowcaseDimensions(hasAnyCaptionInDeck || isMultiPhoto, hasCinemaTitle, hasCinemaSubtitle)
   );
   const [isPresented, setIsPresented] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -237,11 +246,13 @@ export const PhotoLightbox: React.FC<Props> = ({
 
   useEffect(() => {
     const updateDims = () =>
-      setDims(getPolaroidShowcaseDimensions(hasAnyCaptionInDeck || isMultiPhoto, hasCinemaTitle));
+      setDims(
+        getPolaroidShowcaseDimensions(hasAnyCaptionInDeck || isMultiPhoto, hasCinemaTitle, hasCinemaSubtitle)
+      );
     updateDims();
     window.addEventListener('resize', updateDims);
     return () => window.removeEventListener('resize', updateDims);
-  }, [hasAnyCaptionInDeck, isMultiPhoto, hasCinemaTitle]);
+  }, [hasAnyCaptionInDeck, isMultiPhoto, hasCinemaTitle, hasCinemaSubtitle]);
 
   // Standard direct 720° 3D Polaroid flip (used for already-opened photos AND all close flights!)
   const applyPolaroidTransform = useCallback(
@@ -746,9 +757,9 @@ export const PhotoLightbox: React.FC<Props> = ({
   const giftStyle = getSecretGiftStyle(packetVariant);
   const handHoverPrev = isMultiPhoto && !isFirstSlide && isPresented && !isClosing && hasHand && handCursorX < 0.34;
   const handHoverNext = isMultiPhoto && isPresented && !isClosing && hasHand && handCursorX > 0.66;
-  const maxCinemaUpShift = Math.max(0, window.innerHeight / 2 - 36);
-  const cinemaDockDeltaY = -Math.min(dims.height / 2 + 6, maxCinemaUpShift);
-  const cinemaDockScale = window.innerWidth < 640 ? 0.66 : 0.58;
+  const maxCinemaUpShift = Math.max(0, window.innerHeight / 2 - (hasCinemaSubtitle ? 44 : 36));
+  const cinemaDockDeltaY = -Math.min(dims.height / 2 + (hasCinemaSubtitle ? 16 : 6), maxCinemaUpShift);
+  const cinemaDockScale = window.innerWidth < 640 ? (hasCinemaSubtitle ? 0.62 : 0.66) : hasCinemaSubtitle ? 0.56 : 0.58;
   const isCinemaDocked = cinemaPhase === 'docked';
 
   return (
@@ -756,7 +767,7 @@ export const PhotoLightbox: React.FC<Props> = ({
       className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none"
       style={{
         perspective: '1500px',
-        paddingTop: hasCinemaTitle ? '56px' : undefined,
+        paddingTop: hasCinemaSubtitle ? '76px' : hasCinemaTitle ? '56px' : undefined,
       }}
     >
       {/* Smooth cinematic smoked backdrop */}
@@ -815,10 +826,12 @@ export const PhotoLightbox: React.FC<Props> = ({
             }`}
           />
 
-          {/* Main Cinema Title — Staggered word-by-word soft-focus reveal */}
+          {/* Main Cinema Title — Staggered word/character-by-character soft-focus reveal */}
           <h2
-            className="relative px-3 text-[24px] sm:text-[38px] leading-[1.28] font-medium italic tracking-[0.04em] text-amber-50 drop-shadow-[0_0_28px_rgba(251,191,36,0.52)]"
-            style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+            className={`relative px-3 text-[26px] sm:text-[40px] leading-[1.28] font-medium text-amber-50 drop-shadow-[0_0_28px_rgba(251,191,36,0.52)] ${
+              isCinemaCjk ? 'tracking-[0.12em]' : 'italic tracking-[0.04em]'
+            }`}
+            style={{ fontFamily: '"Playfair Display", "Noto Serif SC", "STSong", "SimSun", Georgia, serif' }}
           >
             <span
               className="inline-block animate-cinema-word text-amber-200/85 mr-1"
@@ -831,8 +844,13 @@ export const PhotoLightbox: React.FC<Props> = ({
                 key={`${word}-${idx}`}
                 className="inline-block animate-cinema-word"
                 style={{
-                  animationDelay: `${140 + idx * 105}ms`,
-                  marginRight: idx < cinemaWords.length - 1 ? '0.28em' : '0.06em',
+                  animationDelay: `${140 + idx * (isCinemaCjk ? 95 : 105)}ms`,
+                  marginRight:
+                    idx < cinemaWords.length - 1
+                      ? isCinemaCjk
+                        ? '0.06em'
+                        : '0.28em'
+                      : '0.06em',
                 }}
               >
                 {word}
@@ -840,11 +858,24 @@ export const PhotoLightbox: React.FC<Props> = ({
             ))}
             <span
               className="inline-block animate-cinema-word text-amber-200/85"
-              style={{ animationDelay: `${140 + cinemaWords.length * 105}ms` }}
+              style={{ animationDelay: `${140 + cinemaWords.length * (isCinemaCjk ? 95 : 105)}ms` }}
             >
               ”
             </span>
           </h2>
+
+          {/* Optional Italian translation blooming gracefully beneath the cinema title */}
+          {hasCinemaSubtitle && (
+            <p
+              className="relative mt-2 px-4 text-[16px] sm:text-[22px] leading-snug italic tracking-[0.05em] text-amber-100/85 drop-shadow-[0_0_18px_rgba(251,191,36,0.38)] animate-cinema-word"
+              style={{
+                fontFamily: '"Playfair Display", Georgia, serif',
+                animationDelay: `${260 + cinemaWords.length * (isCinemaCjk ? 95 : 105)}ms`,
+              }}
+            >
+              {cinemaSubtitle}
+            </p>
+          )}
 
           {/* Lower anamorphic golden lens flare */}
           <div
