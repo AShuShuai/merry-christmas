@@ -238,6 +238,7 @@ export const App: React.FC = () => {
   const [photoCloseRequest, setPhotoCloseRequest] = useState(0);
   const [photoNavRequest, setPhotoNavRequest] = useState<{ dir: -1 | 1; seq: number }>({ dir: 1, seq: 0 });
   const selectedPhotoSlideCountRef = useRef(1);
+  const photoPinchReadyAtRef = useRef(0);
   const photoOpenRef = useRef(false);
   const closeRequestedRef = useRef(false);
   const handleSelectPhoto = useCallback(
@@ -257,6 +258,17 @@ export const App: React.FC = () => {
         openedPhotoIdsRef.current = nextOpened;
         setOpenedPhotoIds(nextOpened);
       }
+
+      // Guard against accidental hand pinch during cinema title intro / 3D gift unboxing
+      const hasCinema = Boolean(photo.cinemaTitle?.trim());
+      const introGuardMs = hasCinema
+        ? isFirstOpen
+          ? 4200
+          : 3400
+        : isFirstOpen
+          ? 1450
+          : 650;
+      photoPinchReadyAtRef.current = performance.now() + introGuardMs;
 
       setSelectedPhotoMeta({ isFirstOpen, variantIndex });
       setPhotoOrigin(origin);
@@ -289,15 +301,16 @@ export const App: React.FC = () => {
   const handlePinchWhilePhotoOpen = useCallback(
     (cursorX: number) => {
       if (!photoOpenRef.current || closeRequestedRef.current) return;
+      // Ignore accidental hand jitter while the cinema title / 3D gift unboxing is still revealing the photo
+      if (performance.now() < photoPinchReadyAtRef.current) return;
       if (selectedPhotoSlideCountRef.current > 1) {
-        if (cursorX < 0.34) {
+        if (cursorX < 0.42) {
           setPhotoNavRequest((prev) => ({ dir: -1, seq: prev.seq + 1 }));
-          return;
-        }
-        if (cursorX > 0.66) {
+        } else {
+          // Center or right pinch always advances (1 -> 2 -> ... -> N -> ✓ auto-close on final slide!)
           setPhotoNavRequest((prev) => ({ dir: 1, seq: prev.seq + 1 }));
-          return;
         }
+        return;
       }
       chimeAudio.playChime(784, 0.12);
       requestPhotoClose();

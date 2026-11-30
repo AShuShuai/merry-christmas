@@ -760,8 +760,8 @@ export const PhotoLightbox: React.FC<Props> = ({
   if (!photo || !currentSlide) return null;
 
   const giftStyle = getSecretGiftStyle(packetVariant);
-  const handHoverPrev = isMultiPhoto && !isFirstSlide && isPresented && !isClosing && hasHand && handCursorX < 0.34;
-  const handHoverNext = isMultiPhoto && isPresented && !isClosing && hasHand && handCursorX > 0.66;
+  const handHoverPrev = isMultiPhoto && !isFirstSlide && isPresented && !isClosing && hasHand && handCursorX < 0.42;
+  const handHoverNext = isMultiPhoto && isPresented && !isClosing && hasHand && handCursorX >= 0.42;
   const maxCinemaUpShift = Math.max(0, window.innerHeight / 2 - (hasCinemaSubtitle ? 44 : 36));
   const cinemaDockDeltaY = -Math.min(dims.height / 2 + (hasCinemaSubtitle ? 16 : 6), maxCinemaUpShift);
   const cinemaDockScale = window.innerWidth < 640 ? (hasCinemaSubtitle ? 0.62 : 0.66) : hasCinemaSubtitle ? 0.56 : 0.58;
