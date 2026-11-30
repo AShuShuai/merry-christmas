@@ -165,6 +165,9 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   // Grace timestamp so 1-frame motion blur doesn't drop open-palm spin
   const lastOpenPalmAtRef = useRef<number>(0);
 
+  // Per-card temporally smoothed anti-overlap offsets (prevents ANY sudden vertical/horizontal snap!)
+  const separationOffsetRef = useRef<Map<string, { ox: number; oy: number }>>(new Map());
+
   // Smooth 3D orbital flywheel state + delayed post-portrait entrance clock!
   const frameStateRef = useRef({
     lastTime: performance.now(),
@@ -353,12 +356,12 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     return () => window.cancelAnimationFrame(rafId);
   }, [gestureState.hasHand]);
 
-  // Build deterministic, collision-free 3-tier helical 3D orbits (zero catch-up overlaps, clean edge margins!)
-  const photoIds = `v3:${photos.map((photo) => photo.id).join('|')}`;
+  // Build deterministic, collision-free 3-tier helical 3D orbits (seam-safe wrap-around, zero catch-up!)
+  const photoIds = `v4:${photos.map((photo) => photo.id).join('|')}`;
   if (photoIdsRef.current !== photoIds) {
     const metas = new Map<string, OrbitMeta>();
     const count = Math.max(1, photos.length);
-    const tierPattern = [-0.94, 0.04, 0.94];
+    const tierPattern = [-1.0, 1.0, 0.0];
     photos.forEach((photo, index) => {
       const h1 = (((Math.sin(index * 12.9898 + 1.3) * 43758.5453) % 1) + 1) % 1;
       const h2 = (((Math.sin(index * 78.233 + 2.7) * 24634.6345) % 1) + 1) % 1;
@@ -367,11 +370,15 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       // Uniform lock-step angular spacing so packets never overtake or bunch up on each other!
       const baseAngle = index * slotStep + 0.35;
 
-      // Strict alternating 3-tier altitude (upper / middle / lower) so adjacent cards turning left/right
-      // corners of the orbit stay vertically separated by >200px!
-      const tier = tierPattern[index % tierPattern.length] + (h1 - 0.5) * 0.12;
-      const radiusMult = 0.94 + h2 * 0.1; // subtle natural depth without ever hugging screen edges
-      const baseTilt = (h2 - 0.5) * 8; // gentle -4°..+4° organic tilt
+      // Seam-safe alternating 3-tier altitude (top / bottom / middle): ensures even the last card
+      // wrapping back to card #0 NEVER shares the same altitude tier!
+      let baseTier = tierPattern[index % 3];
+      if (index === count - 1 && count % 3 === 1) {
+        baseTier = 0.0;
+      }
+      const tier = baseTier + (h1 - 0.5) * 0.08;
+      const radiusMult = 0.95 + h2 * 0.08; // subtle natural depth without hugging edges
+      const baseTilt = (h2 - 0.5) * 7; // gentle -3.5°..+3.5° organic tilt
 
       metas.set(photo.id, {
         baseAngle,
@@ -385,6 +392,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       });
     });
     photoOrbitMetaRef.current = metas;
+    separationOffsetRef.current.clear();
     photoIdsRef.current = photoIds;
   }
 
@@ -408,16 +416,16 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
 
     const effRadiusX = Math.min(maxSafeRadiusX, baseRadiusX * meta.radiusMult);
     const rawX = width / 2 + nx * effRadiusX;
-    const screenX = Math.max(edgeMarginX, Math.min(width - edgeMarginX, rawX));
+    const baseScreenX = Math.max(edgeMarginX, Math.min(width - edgeMarginX, rawX));
 
-    // Balanced 3-tier starry sky altitude with gentle vertical breathing room
-    const bobY = Math.sin(orbitTime * 0.85 + meta.phase) * 6;
+    // Wide, balanced 3-tier vertical separation (front/back tilt kept gentle so tiers never cross!)
+    const bobY = Math.sin(orbitTime * 0.85 + meta.phase) * 5;
     const rawY =
       height * 0.48 +
-      meta.heightTier * height * 0.22 +
-      nz * height * 0.08 +
+      meta.heightTier * height * 0.255 +
+      nz * height * 0.045 +
       bobY;
-    const screenY = Math.max(edgeMarginTop, Math.min(height - edgeMarginBottom, rawY));
+    const baseScreenY = Math.max(edgeMarginTop, Math.min(height - edgeMarginBottom, rawY));
 
     // Per-card staggered entrance bloom swiftly right after Chiara's portrait appears!
     const cardRawEntrance =
@@ -447,9 +455,11 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       photo,
       index,
       variantIndex: meta.variantIndex,
-      proj: { x: screenX, y: screenY, z: nz * 6, scale },
-      screenX,
-      screenY,
+      proj: { x: baseScreenX, y: baseScreenY, z: nz * 6, scale },
+      baseScreenX,
+      baseScreenY,
+      screenX: baseScreenX,
+      screenY: baseScreenY,
       scale,
       tilt,
       yaw3d,
@@ -463,50 +473,71 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     };
   });
 
-  // Soft 2D screen-space anti-overlap relaxation pass so NO two visible envelopes EVER stack on top of each other!
-  const visibleForRelax = projectedCards.filter(
-    (c) => c.occlusionOpacity > 0.22 && c.cardEntrance > 0.25
-  );
-  for (let pass = 0; pass < 4; pass++) {
-    for (let i = 0; i < visibleForRelax.length; i++) {
-      const a = visibleForRelax[i];
+  // 100% C1-Continuous Elliptical Anti-Overlap Force + Temporal Exponential Smoothing!
+  // Unlike hard-branching axis switches, elliptical radial repulsion + temporal damping NEVER jumps or flashes!
+  const targetOffsets = projectedCards.map(() => ({ ox: 0, oy: 0 }));
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < projectedCards.length; i++) {
+      const a = projectedCards[i];
+      const visA = clamp01((a.occlusionOpacity - 0.18) / 0.48) * a.cardEntrance;
+      if (visA <= 0.001) continue;
       const wA = cardVisualBaseW * a.scale;
       const hA = wA * (openedPhotoIds.has(a.photo.id) ? 1.52 : 1.28);
-      for (let j = i + 1; j < visibleForRelax.length; j++) {
-        const b = visibleForRelax[j];
+
+      for (let j = i + 1; j < projectedCards.length; j++) {
+        const b = projectedCards[j];
+        const visB = clamp01((b.occlusionOpacity - 0.18) / 0.48) * b.cardEntrance;
+        if (visB <= 0.001) continue;
         const wB = cardVisualBaseW * b.scale;
         const hB = wB * (openedPhotoIds.has(b.photo.id) ? 1.52 : 1.28);
 
-        const minDx = (wA + wB) * 0.5 + 14;
-        const minDy = (hA + hB) * 0.5 + 14;
-        const dx = b.screenX - a.screenX;
-        const dy = b.screenY - a.screenY;
-        const overlapX = minDx - Math.abs(dx);
-        const overlapY = minDy - Math.abs(dy);
+        const minDx = (wA + wB) * 0.5 + 12;
+        const minDy = (hA + hB) * 0.5 + 12;
+        const ax = a.baseScreenX + targetOffsets[i].ox;
+        const ay = a.baseScreenY + targetOffsets[i].oy;
+        const bx = b.baseScreenX + targetOffsets[j].ox;
+        const by = b.baseScreenY + targetOffsets[j].oy;
 
-        if (overlapX > 0 && overlapY > 0) {
-          const weight = Math.min(a.occlusionOpacity, b.occlusionOpacity);
-          if (overlapY <= overlapX) {
-            const signY = dy === 0 ? (a.index < b.index ? 1 : -1) : Math.sign(dy);
-            const push = overlapY * 0.52 * weight;
-            a.screenY = Math.max(edgeMarginTop, Math.min(height - edgeMarginBottom, a.screenY - signY * push));
-            b.screenY = Math.max(edgeMarginTop, Math.min(height - edgeMarginBottom, b.screenY + signY * push));
-          } else {
-            const signX = dx === 0 ? (a.index < b.index ? 1 : -1) : Math.sign(dx);
-            const push = overlapX * 0.52 * weight;
-            a.screenX = Math.max(edgeMarginX, Math.min(width - edgeMarginX, a.screenX - signX * push));
-            b.screenX = Math.max(edgeMarginX, Math.min(width - edgeMarginX, b.screenX + signX * push));
-          }
+        const dx = bx - ax;
+        const dy = by - ay;
+        const nxEll = dx / minDx;
+        const nyEll = dy / minDy;
+        const dist = Math.hypot(nxEll, nyEll);
+
+        if (dist < 1.0) {
+          // Smooth continuous unit vector (tie-break gently by deterministic tier order when dist ≈ 0)
+          const safeDist = Math.max(0.08, dist);
+          const dirX = dist > 0.001 ? nxEll / safeDist : 0;
+          const dirY = dist > 0.001 ? nyEll / safeDist : a.index < b.index ? 1 : -1;
+          const pairWeight = visA * visB;
+          const strength = (1.0 - dist) * pairWeight * 0.54;
+          const pushX = dirX * strength * minDx;
+          const pushY = dirY * strength * minDy;
+
+          targetOffsets[i].ox -= pushX;
+          targetOffsets[i].oy -= pushY;
+          targetOffsets[j].ox += pushX;
+          targetOffsets[j].oy += pushY;
         }
       }
     }
   }
 
-  // Finalize exact separated coordinates, cursor hitboxes & back-to-front 3D depth sorting
+  // Smoothly damp each card's separation offset over time so every envelope glides like silk with ZERO snaps!
+  const offsetSmoothAlpha = 1 - Math.exp(-deltaTime * 8.5);
   for (let i = 0; i < projectedCards.length; i++) {
     const c = projectedCards[i];
+    const target = targetOffsets[i];
+    const prev = separationOffsetRef.current.get(c.photo.id) ?? { ox: target.ox, oy: target.oy };
+    prev.ox += (target.ox - prev.ox) * offsetSmoothAlpha;
+    prev.oy += (target.oy - prev.oy) * offsetSmoothAlpha;
+    separationOffsetRef.current.set(c.photo.id, prev);
+
+    c.screenX = Math.max(edgeMarginX, Math.min(width - edgeMarginX, c.baseScreenX + prev.ox));
+    c.screenY = Math.max(edgeMarginTop, Math.min(height - edgeMarginBottom, c.baseScreenY + prev.oy));
     c.proj.x = c.screenX;
     c.proj.y = c.screenY;
+
     const cardWidth = cardVisualBaseW * c.scale;
     const cardHeight = cardWidth * (openedPhotoIds.has(c.photo.id) ? 1.52 : 1.28);
     const dxCursor = Math.abs(c.screenX - cursorScreenX);
