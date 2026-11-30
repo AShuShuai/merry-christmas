@@ -174,7 +174,7 @@ const RAW_DEFAULT_PHOTOS: Array<Omit<MemoryPhoto, 'angle'>> = [
     id: 'special-home-1',
     url: '/photos/special-home-01.jpg',
     title: '在生活的某个瞬间停了秒',
-    subtitle: 'In un attimo della vita, il tempo si è fermato',
+    subtitle: 'Un piccolo istante di vita in cui il tempo si è fermato',
     author: '你的宝宝',
     cinemaTitle: '我爱你不仅仅是爱，仅仅是你',
     cinemaSubtitle: 'Ti amo: non è soltanto amore, sei soltanto tu',
