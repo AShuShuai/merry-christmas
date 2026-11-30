@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MemoryPhoto, MemoryPhotoSlide, PhotoTransitionOrigin } from '../types';
 import { getSecretGiftStyle } from '../config/giftStyles';
+import { UnboxingEnvelopeFlapSvg, UnboxingEnvelopePocketSvg } from './StarryChristmasEnvelope';
 import { chimeAudio } from '../utils/audio';
 
 interface Props {
@@ -508,20 +509,15 @@ export const PhotoLightbox: React.FC<Props> = ({
         }
       }
 
-      // 2. HINGED 3D RIBBONED GIFT LID POPPING OPEN UPWARD!
+      // 2. HINGED 3D SCALLOPED ENVELOPE FLAP SWINGING OPEN UPWARD!
       if (giftLid) {
-        const popT = clamp01((raw - 0.29) / 0.24);
+        const popT = clamp01((raw - 0.28) / 0.24);
         const popEase = easeOutQuart(popT);
-        const lidDy = -popEase * 135;
-        const lidRotX = popEase * 74;
-        const lidRotZ = -sideSign * popEase * 16;
-        const lidScale = 1 + popEase * 0.08;
-        const lidOpacity = 1 - clamp01((popT - 0.35) / 0.65);
+        const flapRotX = popEase * 172;
+        const flapOpacity = 1 - clamp01((popT - 0.55) / 0.45);
 
-        giftLid.style.transform = `translate3d(0px, ${lidDy.toFixed(1)}px, ${(popEase * 32).toFixed(
-          1
-        )}px) rotateX(${lidRotX.toFixed(1)}deg) rotateZ(${lidRotZ.toFixed(1)}deg) scale(${lidScale.toFixed(3)})`;
-        giftLid.style.opacity = `${lidOpacity.toFixed(3)}`;
+        giftLid.style.transform = `rotateX(${flapRotX.toFixed(1)}deg)`;
+        giftLid.style.opacity = `${flapOpacity.toFixed(3)}`;
       }
 
       // 3. GOLDEN MAGIC LIGHT FLASH BURSTING FROM INSIDE THE OPEN GIFT BOX!
@@ -1025,94 +1021,46 @@ export const PhotoLightbox: React.FC<Props> = ({
             ))}
           </div>
 
-          {/* 3D Couture Velvet & Gold-Ribbon Secret Gift Box */}
+          {/* 3D Starry Christmas Foil Envelope (圣诞星空烫金信封) with hinged scalloped gold-star flap */}
           <div
             ref={giftBoxRef}
-            className="pointer-events-none absolute z-[50] flex flex-col items-center justify-center"
+            className="pointer-events-none absolute z-[50] flex items-center justify-center"
             style={{
-              width: '216px',
-              height: '204px',
+              width: '214px',
+              height: '268px',
               transformStyle: 'preserve-3d',
               opacity: 0,
               willChange: 'transform, opacity',
             }}
           >
-            {/* Hinged 3D Ribboned Lid */}
+            {/* Deep Wine-Crimson Inner Envelope Lining revealed as the flap hinges open! */}
+            <div
+              className="absolute inset-0 overflow-hidden rounded-[12px] shadow-[0_28px_72px_rgba(0,0,0,0.88)]"
+              style={{
+                background: `linear-gradient(170deg, ${giftStyle.innerLiningTop} 0%, ${giftStyle.innerLiningBottom} 100%)`,
+                boxShadow: `0 28px 72px rgba(0,0,0,0.88), 0 0 54px ${giftStyle.glowRgba}`,
+              }}
+            >
+              {/* Warm golden starlight glowing out of the unsealed envelope pocket */}
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-amber-200/45 to-transparent" />
+            </div>
+
+            {/* Front Starry-Night Foil Envelope Pocket (crescent moon, pine forest & leaping golden reindeer) */}
+            <div className="relative z-10 h-full w-full overflow-hidden rounded-[12px]">
+              <UnboxingEnvelopePocketSvg style={giftStyle} isSpecial={hasCinemaTitle} />
+            </div>
+
+            {/* Hinged 3D Scalloped Top Envelope Flap with 8-Point Gold Foil Bethlehem Star */}
             <div
               ref={giftLidRef}
-              className="relative z-20 h-[52px] w-[228px] rounded-[14px] border shadow-[0_14px_34px_rgba(0,0,0,0.65)]"
+              className="absolute inset-x-0 top-0 z-20 h-[88px] w-full"
               style={{
-                background: giftStyle.lidGradient,
-                borderColor: giftStyle.borderColor,
-                transformOrigin: 'center bottom',
+                transformOrigin: 'center top',
+                transformStyle: 'preserve-3d',
                 willChange: 'transform, opacity',
               }}
             >
-              {/* Top specular gold rim */}
-              <div className="absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-amber-100/85 to-transparent" />
-              {/* Vertical ribbon band on lid */}
-              <div
-                className="absolute inset-y-0 left-1/2 w-[26px] -translate-x-1/2 shadow-[0_0_12px_rgba(253,224,138,0.35)]"
-                style={{ background: giftStyle.ribbonColor }}
-              />
-              {/* Sculpted 3D Golden Satin Bow crowning the lid */}
-              <svg
-                width="76"
-                height="44"
-                viewBox="0 0 76 44"
-                fill="none"
-                className="absolute -top-[30px] left-1/2 -translate-x-1/2 drop-shadow-[0_4px_12px_rgba(251,191,36,0.55)]"
-              >
-                <path
-                  d="M38 30C28 24 12 24 10 14C8.5 6.5 18 3.5 26 9.5C32 14 35.5 22 38 30Z"
-                  fill="url(#unboxBowGrad)"
-                  stroke="#FFFBEB"
-                  strokeWidth="1.2"
-                />
-                <path
-                  d="M38 30C48 24 64 24 66 14C67.5 6.5 58 3.5 50 9.5C44 14 40.5 22 38 30Z"
-                  fill="url(#unboxBowGrad)"
-                  stroke="#FFFBEB"
-                  strokeWidth="1.2"
-                />
-                <circle cx="38" cy="29" r="6.5" fill="#FEF08A" stroke="#FFFBEB" strokeWidth="1.2" />
-                <defs>
-                  <linearGradient id="unboxBowGrad" x1="10" y1="6" x2="66" y2="30" gradientUnits="userSpaceOnUse">
-                    <stop stopColor="#FFFBEB" />
-                    <stop offset="0.45" stopColor="#FDE047" />
-                    <stop offset="1" stopColor="#B45309" />
-                  </linearGradient>
-                </defs>
-              </svg>
-            </div>
-
-            {/* Gift Box Body with Crossed Satin Ribbons & Wax Seal */}
-            <div
-              className="relative -mt-1.5 flex h-[156px] w-[212px] items-center justify-center overflow-hidden rounded-b-[18px] rounded-t-[6px] border border-t-0 shadow-[0_28px_72px_rgba(0,0,0,0.85)]"
-              style={{
-                background: giftStyle.bodyGradient,
-                borderColor: giftStyle.borderColor,
-                boxShadow: `0 28px 72px rgba(0,0,0,0.85), 0 0 48px ${giftStyle.glowRgba}`,
-              }}
-            >
-              {/* Warm golden interior glow peeking from top seam */}
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-amber-200/35 to-transparent" />
-              {/* Crossed Vertical & Horizontal Gold Satin Ribbons */}
-              <div
-                className="pointer-events-none absolute inset-y-0 left-1/2 w-[26px] -translate-x-1/2"
-                style={{ background: giftStyle.ribbonColor }}
-              />
-              <div
-                className="pointer-events-none absolute inset-x-0 top-1/2 h-[22px] -translate-y-1/2 opacity-95"
-                style={{ background: giftStyle.ribbonColor }}
-              />
-              {/* Embossed Golden Wax Seal Medallion */}
-              <div
-                className="relative z-10 flex h-12 w-12 items-center justify-center rounded-full border border-amber-100/80 shadow-[0_6px_18px_rgba(0,0,0,0.55),0_0_20px_rgba(251,191,36,0.55)]"
-                style={{ background: giftStyle.sealBg }}
-              >
-                <span className="text-lg text-amber-950/90 drop-shadow-[0_1px_0_rgba(255,255,255,0.65)]">✦</span>
-              </div>
+              <UnboxingEnvelopeFlapSvg style={giftStyle} isSpecial={hasCinemaTitle} />
             </div>
           </div>
         </>

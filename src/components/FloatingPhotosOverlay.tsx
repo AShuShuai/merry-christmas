@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { MemoryPhoto, HandGestureState, PhotoTransitionOrigin } from '../types';
 import { getSecretGiftStyle } from '../config/giftStyles';
+import { StarryChristmasEnvelope } from './StarryChristmasEnvelope';
 import { chimeAudio } from '../utils/audio';
 
 const TAU = Math.PI * 2;
@@ -952,185 +953,14 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                   willChange: 'transform, opacity',
                 }}
               >
-                {!isOpened ? (
-                  /* UNOPENED: Luminous Christmas Starry-Night Gift Packet */
-                  <div className="relative w-[78px] sm:w-[92px] pt-2">
-                    {/* Soft Christmas Star Halo pulsing behind each packet in its festive hue */}
-                    <div
-                      className="pointer-events-none absolute -inset-3 -z-10 rounded-full blur-xl transition-opacity duration-200"
-                      style={{
-                        background: `radial-gradient(circle, ${
-                          isSpecialPacket ? 'rgba(253, 224, 71, 0.56)' : giftStyle.glowRgba
-                        } 0%, rgba(0, 0, 0, 0) 72%)`,
-                        opacity: isHoveredByHand ? 1 : isSpecialPacket ? 0.85 : 0.62,
-                      }}
-                    />
-
-                    {/* Subtle layered peek behind multi-photo gift packets */}
-                    {slideCount > 1 && (
-                      <div
-                        className="pointer-events-none absolute inset-x-1 bottom-0 top-3 rounded-[13px] border border-amber-200/35 bg-black/50"
-                        style={{ transform: 'rotate(5deg) translate(3px, 2px)' }}
-                      />
-                    )}
-
-                    {/* Sculpted miniature golden ribbon bow crowning the sealed packet */}
-                    <svg
-                      width="34"
-                      height="18"
-                      viewBox="0 0 76 44"
-                      fill="none"
-                      className="pointer-events-none absolute -top-1 left-1/2 z-20 -translate-x-1/2 drop-shadow-[0_2px_6px_rgba(251,191,36,0.55)]"
-                    >
-                      <path
-                        d="M38 30C28 24 12 24 10 14C8.5 6.5 18 3.5 26 9.5C32 14 35.5 22 38 30Z"
-                        fill="#FDE68A"
-                        stroke="#FFFBEB"
-                        strokeWidth="2.2"
-                      />
-                      <path
-                        d="M38 30C48 24 64 24 66 14C67.5 6.5 58 3.5 50 9.5C44 14 40.5 22 38 30Z"
-                        fill="#FDE68A"
-                        stroke="#FFFBEB"
-                        strokeWidth="2.2"
-                      />
-                      <circle cx="38" cy="29" r="6.5" fill="#FEF08A" stroke="#FFFBEB" strokeWidth="2" />
-                    </svg>
-
-                    {/* Jewel multi-photo count badge on sealed packet */}
-                    {slideCount > 1 && (
-                      <div className="pointer-events-none absolute -right-1.5 top-0.5 z-30 rounded-full border border-amber-100/80 bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 px-1.5 py-0.5 text-[8px] font-bold leading-none text-amber-950 shadow-[0_2px_8px_rgba(251,191,36,0.65)]">
-                        ×{slideCount}
-                      </div>
-                    )}
-
-                    <div
-                      className={`relative overflow-hidden rounded-[13px] border p-1.5 pb-2 transition-shadow duration-200 ring-1 ring-inset ${
-                        isHoveredByHand
-                          ? 'border-amber-200 ring-amber-200/55 shadow-[0_14px_34px_rgba(0,0,0,0.8),0_0_28px_rgba(251,191,36,0.82)]'
-                          : isSpecialPacket
-                          ? 'border-amber-200/90 ring-amber-200/45 shadow-[0_12px_30px_rgba(0,0,0,0.75),0_0_26px_rgba(251,191,36,0.58)] group-hover:border-amber-100 group-hover:shadow-[0_16px_36px_rgba(0,0,0,0.82),0_0_32px_rgba(251,191,36,0.78)]'
-                          : 'ring-white/15 shadow-[0_12px_28px_rgba(0,0,0,0.72),0_0_20px_rgba(251,191,36,0.24)] group-hover:border-amber-200 group-hover:shadow-[0_16px_34px_rgba(0,0,0,0.8),0_0_24px_rgba(251,191,36,0.62)]'
-                      }`}
-                      style={{
-                        background: giftStyle.bodyGradient,
-                        borderColor: isHoveredByHand || isSpecialPacket ? '#fde68a' : giftStyle.borderColor,
-                      }}
-                    >
-                      {/* Delicate starry-night pinpoint sparkles dusted across the Christmas velvet wrap */}
-                      <span className="pointer-events-none absolute left-2 top-5 h-[2px] w-[2px] rounded-full bg-amber-100/90 shadow-[0_0_4px_#fde68a]" />
-                      <span className="pointer-events-none absolute right-2.5 top-6 h-[2px] w-[2px] rounded-full bg-white/85 shadow-[0_0_4px_#fff]" />
-                      <span className="pointer-events-none absolute left-3 bottom-7 h-[1.5px] w-[1.5px] rounded-full bg-amber-200/85 shadow-[0_0_4px_#fde68a]" />
-                      <span className="pointer-events-none absolute right-2 bottom-8 text-[6px] leading-none text-amber-200/80">✦</span>
-
-                      {/* Top gift lid seam & specular reflection */}
-                      <div
-                        className="pointer-events-none absolute inset-x-0 top-0 h-[17px] border-b border-black/35"
-                        style={{ background: giftStyle.lidGradient }}
-                      />
-                      <div className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-amber-100/80 to-transparent" />
-
-                      {/* Crossed Metallic Golden Satin Ribbons */}
-                      <div
-                        className="pointer-events-none absolute inset-y-0 left-1/2 w-[10px] -translate-x-1/2 opacity-95 shadow-[0_0_8px_rgba(253,224,138,0.28)]"
-                        style={{ background: giftStyle.ribbonColor }}
-                      />
-                      <div
-                        className="pointer-events-none absolute inset-x-0 top-[44%] h-[9px] -translate-y-1/2 opacity-95"
-                        style={{ background: giftStyle.ribbonColor }}
-                      />
-
-                      {/* Sealed Mystery Window with Embossed Wax Seal */}
-                      <div className="relative flex aspect-[4/3] w-full items-center justify-center rounded-[8px]">
-                        <div
-                          className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full border border-amber-100/85 shadow-[0_3px_10px_rgba(0,0,0,0.55),0_0_12px_rgba(251,191,36,0.55)] transition-transform duration-200 ${
-                            isHoveredByHand ? 'scale-110' : 'scale-100'
-                          }`}
-                          style={{ background: giftStyle.sealBg }}
-                        >
-                          <span className="text-[11px] leading-none text-amber-950/90">
-                            {isSpecialPacket ? '♥' : '✦'}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Mysterious Sealed Label (never spoils the hidden memory!) */}
-                      <div className="relative z-10 mt-1.5 flex items-center justify-center gap-1 rounded-full bg-black/45 px-1.5 py-0.5">
-                        <span className="text-[7px] text-amber-300/85">{isSpecialPacket ? '♥' : '✦'}</span>
-                        <p
-                          className="truncate text-center text-[9px] italic tracking-wider text-amber-100/90"
-                          style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
-                        >
-                          {isSpecialPacket ? 'Speciale' : 'Segreto'}
-                        </p>
-                        <span className="text-[7px] text-amber-300/85">✦</span>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  /* OPENED: Refined Miniature Smoked-Glass & Gold Polaroid (fanned stack if multi-photo!) */
-                  <div className="relative w-[78px] sm:w-[92px]">
-                    {slideCount > 1 && (
-                      <>
-                        <div
-                          className="pointer-events-none absolute inset-0 rounded-[13px] border border-amber-200/35 bg-[#0f121b]/85 shadow-md"
-                          style={{ transform: 'rotate(-6deg) translate(-3px, 2px)' }}
-                        />
-                        <div
-                          className="pointer-events-none absolute inset-0 rounded-[13px] border border-amber-200/40 bg-[#141724]/90 shadow-md"
-                          style={{ transform: 'rotate(5deg) translate(3px, 1px)' }}
-                        />
-                      </>
-                    )}
-
-                    <div
-                      className={`relative w-full rounded-[13px] border p-1.5 pb-2 backdrop-blur-md transition-shadow duration-200 bg-gradient-to-b from-[#1a1d2a]/88 via-[#0f121b]/92 to-[#090b10]/96 ring-1 ring-inset ${
-                        isHoveredByHand
-                          ? 'border-amber-200 ring-amber-200/45 shadow-[0_14px_34px_rgba(0,0,0,0.78),0_0_26px_rgba(251,191,36,0.75)]'
-                          : 'border-amber-200/45 ring-white/10 shadow-[0_12px_28px_rgba(0,0,0,0.72),0_0_14px_rgba(251,191,36,0.16)] group-hover:border-amber-200/90 group-hover:shadow-[0_14px_32px_rgba(0,0,0,0.75),0_0_24px_rgba(251,191,36,0.55)]'
-                      }`}
-                    >
-                      {/* Top specular champagne reflection */}
-                      <div className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/75 to-transparent" />
-
-                      {/* Multi-photo stack pill */}
-                      {slideCount > 1 && (
-                        <div className="pointer-events-none absolute -right-1.5 -top-1.5 z-20 rounded-full border border-amber-200/80 bg-[#141724]/95 px-1.5 py-0.5 text-[8px] font-semibold leading-none text-amber-200 shadow-md">
-                          {slideCount}
-                        </div>
-                      )}
-
-                      {/* Polaroid Photo Window */}
-                      <div className="relative w-full aspect-[4/3] rounded-[8px] overflow-hidden border border-amber-100/20 bg-black/85 shadow-inner">
-                        <img
-                          src={photo.url}
-                          alt={photo.title || photo.author || 'Foto ricordo'}
-                          className="w-full h-full object-cover object-[50%_22%]"
-                          draggable={false}
-                        />
-                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.04] to-amber-100/[0.12]" />
-                      </div>
-
-                      {/* Classic Polaroid Bottom Chin (shows signature or title if present, clean star if blank!) */}
-                      <div className="mt-1.5 flex items-center justify-center gap-0.5 px-0.5 min-h-[14px]">
-                        {photo.author?.trim() || photo.title?.trim() ? (
-                          <>
-                            <span className="text-[7px] text-amber-300/75">✦</span>
-                            <p
-                              className="truncate text-center text-[9px] italic tracking-wide text-amber-50/90"
-                              style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
-                            >
-                              {photo.author?.trim() ? `~ ${photo.author.trim()}` : photo.title.trim()}
-                            </p>
-                            <span className="text-[7px] text-amber-300/75">✦</span>
-                          </>
-                        ) : (
-                          <span className="text-[8px] text-amber-300/60">✦</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
+                <StarryChristmasEnvelope
+                  style={giftStyle}
+                  isOpened={isOpened}
+                  isSpecial={isSpecialPacket}
+                  isHovered={isHoveredByHand}
+                  photoUrl={photo.url}
+                  slideCount={slideCount}
+                />
               </div>
             );
           }
