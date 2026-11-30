@@ -69,6 +69,8 @@ export const DEFAULT_PHOTOS: MemoryPhoto[] = [
     url: '/photos/baobao-01.jpg',
     title: 'Ti ricorda NY oppure la tua foto profilo di WeChat (che devi ancora riscaricare)? hahaha',
     author: '你的宝宝',
+    cinemaTitle: '最好的人到我身边了。人间值得，未来可期',
+    cinemaSubtitle: 'La persona migliore è arrivata accanto a me. La vita vale la pena, e il futuro promette meraviglie.',
     angle: ((Math.PI * 2) * 4) / 12 + 0.25,
     y: 1.0,
     radius: 6.8,

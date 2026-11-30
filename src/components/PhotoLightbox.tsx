@@ -707,8 +707,9 @@ export const PhotoLightbox: React.FC<Props> = ({
       });
 
       // Glide cinema title smoothly upward to dock above the Polaroid card (scaled gently for longer bilingual titles)
-      const revealEndMs = 260 + cinemaWords.length * (isCinemaCjk ? 95 : 105) + (hasCinemaSubtitle ? 920 : 620);
-      const dockDelayMs = Math.max(2550, Math.min(3400, revealEndMs + 750));
+      const tokenStepMs = isCinemaCjk ? (cinemaWords.length > 12 ? 70 : 95) : 105;
+      const revealEndMs = 260 + cinemaWords.length * tokenStepMs + (hasCinemaSubtitle ? 920 : 620);
+      const dockDelayMs = Math.max(2550, Math.min(3650, revealEndMs + 820));
       const dockTid = window.setTimeout(() => {
         if (!closeStartedRef.current) setCinemaPhase('docked');
       }, dockDelayMs);
@@ -881,26 +882,33 @@ export const PhotoLightbox: React.FC<Props> = ({
             >
               “
             </span>
-            {cinemaWords.map((word, idx) => (
-              <span
-                key={`${word}-${idx}`}
-                className="inline-block animate-cinema-word"
-                style={{
-                  animationDelay: `${140 + idx * (isCinemaCjk ? 95 : 105)}ms`,
-                  marginRight:
-                    idx < cinemaWords.length - 1
-                      ? isCinemaCjk
-                        ? '0.06em'
-                        : '0.28em'
-                      : '0.06em',
-                }}
-              >
-                {word}
-              </span>
-            ))}
+            {cinemaWords.map((word, idx) => {
+              const stepMs = isCinemaCjk ? (cinemaWords.length > 12 ? 70 : 95) : 105;
+              return (
+                <span
+                  key={`${word}-${idx}`}
+                  className="inline-block animate-cinema-word"
+                  style={{
+                    animationDelay: `${140 + idx * stepMs}ms`,
+                    marginRight:
+                      idx < cinemaWords.length - 1
+                        ? isCinemaCjk
+                          ? '0.06em'
+                          : '0.28em'
+                        : '0.06em',
+                  }}
+                >
+                  {word}
+                </span>
+              );
+            })}
             <span
               className="inline-block animate-cinema-word text-amber-200/85"
-              style={{ animationDelay: `${140 + cinemaWords.length * (isCinemaCjk ? 95 : 105)}ms` }}
+              style={{
+                animationDelay: `${
+                  140 + cinemaWords.length * (isCinemaCjk ? (cinemaWords.length > 12 ? 70 : 95) : 105)
+                }ms`,
+              }}
             >
               ”
             </span>
@@ -912,7 +920,9 @@ export const PhotoLightbox: React.FC<Props> = ({
               className="relative mt-2 px-4 text-[16px] sm:text-[22px] leading-snug italic tracking-[0.05em] text-amber-100/85 drop-shadow-[0_0_18px_rgba(251,191,36,0.38)] animate-cinema-word"
               style={{
                 fontFamily: '"Playfair Display", Georgia, serif',
-                animationDelay: `${260 + cinemaWords.length * (isCinemaCjk ? 95 : 105)}ms`,
+                animationDelay: `${
+                  260 + cinemaWords.length * (isCinemaCjk ? (cinemaWords.length > 12 ? 70 : 95) : 105)
+                }ms`,
               }}
             >
               {cinemaSubtitle}
