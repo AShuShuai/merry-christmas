@@ -65,7 +65,7 @@ export const DEFAULT_PHOTOS: MemoryPhoto[] = [
   {
     id: 'baobao-1',
     url: '/photos/baobao-01.jpg',
-    title: 'La tua foto profilo di WeChat, ps: devi ancora riscaricarlo',
+    title: 'Ti ricorda NY oppure la tua foto profilo di WeChat (che devi ancora riscaricare)? hahaha',
     author: '你的宝宝',
     angle: ((Math.PI * 2) * 4) / 5 + 0.25,
     y: 0.7,
