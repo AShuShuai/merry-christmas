@@ -78,6 +78,8 @@ export const DEFAULT_PHOTOS: MemoryPhoto[] = [
     url: '/photos/alex-07.jpg',
     title: '🤧',
     author: 'Alex',
+    cinemaTitle: '真好，这是一个有你的星球',
+    cinemaSubtitle: 'Che bello, questo è un pianeta in cui ci sei tu',
     angle: ((Math.PI * 2) * 5) / 12 + 0.25,
     y: -1.3,
     radius: 6.5,

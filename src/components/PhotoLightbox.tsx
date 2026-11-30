@@ -669,16 +669,18 @@ export const PhotoLightbox: React.FC<Props> = ({
         cinemaTimersRef.current.push(tid);
       });
 
-      // Glide cinema title smoothly upward to dock above the Polaroid card
+      // Glide cinema title smoothly upward to dock above the Polaroid card (scaled gently for longer bilingual titles)
+      const revealEndMs = 260 + cinemaWords.length * (isCinemaCjk ? 95 : 105) + (hasCinemaSubtitle ? 920 : 620);
+      const dockDelayMs = Math.max(2550, Math.min(3400, revealEndMs + 750));
       const dockTid = window.setTimeout(() => {
         if (!closeStartedRef.current) setCinemaPhase('docked');
-      }, 2550);
+      }, dockDelayMs);
       cinemaTimersRef.current.push(dockTid);
 
       // Launch Polaroid / 3D gift unboxing right beneath the rising title
       const cardTid = window.setTimeout(() => {
         if (!closeStartedRef.current) startCardReveal();
-      }, 2760);
+      }, dockDelayMs + 210);
       cinemaTimersRef.current.push(cardTid);
     } else {
       setCinemaPhase(hasCinemaTitle ? 'docked' : 'none');
@@ -697,6 +699,9 @@ export const PhotoLightbox: React.FC<Props> = ({
     origin,
     isFirstOpen,
     hasCinemaTitle,
+    hasCinemaSubtitle,
+    isCinemaCjk,
+    cinemaWords.length,
     prefersReducedMotion,
     clearCinemaTimers,
     applyUnboxFrame,
