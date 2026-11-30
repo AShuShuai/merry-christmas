@@ -20,7 +20,7 @@ const serializePhotoSig = (p: MemoryPhoto) => {
   const slidesSig = p.slides
     ? p.slides.map((s) => `${s.url}:${s.title ?? ''}:${s.subtitle ?? ''}:${s.author ?? ''}`).join(',')
     : '';
-  return `${p.id}|${p.url}|${p.title}|${p.subtitle ?? ''}|${p.author ?? ''}|${slidesSig}`;
+  return `${p.id}|${p.url}|${p.title}|${p.subtitle ?? ''}|${p.author ?? ''}|${p.cinemaTitle ?? ''}|${slidesSig}`;
 };
 const DEFAULT_PHOTOS_SIGNATURE = DEFAULT_PHOTOS.map(serializePhotoSig).join(';');
 const PREVIOUS_SETTINGS_STORAGE_KEYS = [

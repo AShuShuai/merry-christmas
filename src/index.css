@@ -112,9 +112,66 @@ body,
   animation: scaleDown 0.24s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
+@keyframes cinemaWordReveal {
+  0% {
+    opacity: 0;
+    filter: blur(11px);
+    transform: translate3d(0, 12px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes cinemaFlareExpand {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  45% {
+    opacity: 0.95;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0.55;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes cinemaSubtitleFade {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.34em;
+  }
+  100% {
+    opacity: 0.85;
+    letter-spacing: 0.24em;
+  }
+}
+
+.animate-cinema-word {
+  opacity: 0;
+  animation: cinemaWordReveal 920ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-cinema-flare {
+  transform-origin: center center;
+  animation: cinemaFlareExpand 1350ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-cinema-kicker {
+  opacity: 0;
+  animation: cinemaSubtitleFade 1100ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-out,
-  .animate-scale-down {
+  .animate-scale-down,
+  .animate-cinema-word,
+  .animate-cinema-flare,
+  .animate-cinema-kicker {
     animation-duration: 0.01ms;
   }
 }

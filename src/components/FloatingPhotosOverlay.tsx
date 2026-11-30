@@ -772,6 +772,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
 
             const isOpened = openedPhotoIds.has(photo.id);
             const slideCount = photo.slides && photo.slides.length > 1 ? photo.slides.length : 1;
+            const isSpecialPacket = Boolean(photo.cinemaTitle?.trim());
             const giftStyle = getSecretGiftStyle(variantIndex);
             const isHoveredByHand =
               gestureState.hasHand &&
@@ -883,11 +884,13 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                       className={`relative overflow-hidden rounded-[13px] border p-1.5 pb-2 transition-shadow duration-200 ring-1 ring-inset ${
                         isHoveredByHand
                           ? 'border-amber-200 ring-amber-200/55 shadow-[0_14px_34px_rgba(0,0,0,0.8),0_0_28px_rgba(251,191,36,0.82)]'
+                          : isSpecialPacket
+                          ? 'border-amber-200/90 ring-amber-200/45 shadow-[0_12px_30px_rgba(0,0,0,0.75),0_0_24px_rgba(251,191,36,0.52)] group-hover:border-amber-100 group-hover:shadow-[0_16px_36px_rgba(0,0,0,0.82),0_0_32px_rgba(251,191,36,0.78)]'
                           : 'ring-white/10 shadow-[0_12px_28px_rgba(0,0,0,0.72),0_0_16px_rgba(251,191,36,0.18)] group-hover:border-amber-200 group-hover:shadow-[0_16px_34px_rgba(0,0,0,0.8),0_0_24px_rgba(251,191,36,0.62)]'
                       }`}
                       style={{
                         background: giftStyle.bodyGradient,
-                        borderColor: isHoveredByHand ? '#fde68a' : giftStyle.borderColor,
+                        borderColor: isHoveredByHand || isSpecialPacket ? '#fde68a' : giftStyle.borderColor,
                       }}
                     >
                       {/* Top gift lid seam & specular reflection */}
@@ -915,18 +918,20 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                           }`}
                           style={{ background: giftStyle.sealBg }}
                         >
-                          <span className="text-[11px] leading-none text-amber-950/90">✦</span>
+                          <span className="text-[11px] leading-none text-amber-950/90">
+                            {isSpecialPacket ? '♥' : '✦'}
+                          </span>
                         </div>
                       </div>
 
                       {/* Mysterious Sealed Label (never spoils the hidden memory!) */}
                       <div className="relative z-10 mt-1.5 flex items-center justify-center gap-1 rounded-full bg-black/45 px-1.5 py-0.5">
-                        <span className="text-[7px] text-amber-300/85">✦</span>
+                        <span className="text-[7px] text-amber-300/85">{isSpecialPacket ? '♥' : '✦'}</span>
                         <p
                           className="truncate text-center text-[9px] italic tracking-wider text-amber-100/90"
                           style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
                         >
-                          Segreto
+                          {isSpecialPacket ? 'Speciale' : 'Segreto'}
                         </p>
                         <span className="text-[7px] text-amber-300/85">✦</span>
                       </div>

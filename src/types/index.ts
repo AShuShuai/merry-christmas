@@ -42,6 +42,8 @@ export interface MemoryPhoto {
   title: string;
   subtitle?: string;
   author?: string;
+  /** Optional cinematic header quote that animates on screen when opened, then docks above the card */
+  cinemaTitle?: string;
   /** Optional multi-photo album slides inside this single gift packet */
   slides?: MemoryPhotoSlide[];
   angle: number;

@@ -58,11 +58,14 @@ function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
-function getPolaroidShowcaseDimensions(hasCaption: boolean): { width: number; height: number } {
+function getPolaroidShowcaseDimensions(
+  hasCaption: boolean,
+  hasCinemaTitle: boolean = false
+): { width: number; height: number } {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const maxW = Math.min(540, vw - 40);
-  const maxH = Math.min(680, vh - 56);
+  const maxW = Math.min(hasCinemaTitle ? 515 : 540, vw - 40);
+  const maxH = Math.min(hasCinemaTitle ? 585 : 680, vh - (hasCinemaTitle ? 128 : 56));
   const chinHeight = hasCaption ? (vw < 640 ? 108 : 118) : 14;
   let width = maxW;
   let height = Math.round((width - 28) * 0.92 + chinHeight + 28);
@@ -134,8 +137,25 @@ export const PhotoLightbox: React.FC<Props> = ({
       (currentSlide.title?.trim() || currentSlide.subtitle?.trim() || currentSlide.author?.trim())
   );
 
+  const cinemaTitle = photo?.cinemaTitle?.trim() || '';
+  const hasCinemaTitle = Boolean(cinemaTitle);
+  const hasCinemaTitleRef = useRef(hasCinemaTitle);
+  hasCinemaTitleRef.current = hasCinemaTitle;
+  const cinemaWords = useMemo(
+    () => (cinemaTitle ? cinemaTitle.split(/\s+/) : []),
+    [cinemaTitle]
+  );
+  const [cinemaPhase, setCinemaPhase] = useState<'none' | 'intro' | 'docked'>('none');
+  const cinemaTimersRef = useRef<number[]>([]);
+  const cardAnimStartedRef = useRef(false);
+
+  const clearCinemaTimers = useCallback(() => {
+    cinemaTimersRef.current.forEach((id) => window.clearTimeout(id));
+    cinemaTimersRef.current = [];
+  }, []);
+
   const [dims, setDims] = useState<{ width: number; height: number }>(() =>
-    getPolaroidShowcaseDimensions(hasAnyCaptionInDeck || isMultiPhoto)
+    getPolaroidShowcaseDimensions(hasAnyCaptionInDeck || isMultiPhoto, hasCinemaTitle)
   );
   const [isPresented, setIsPresented] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -177,7 +197,7 @@ export const PhotoLightbox: React.FC<Props> = ({
 
   const stepSlide = useCallback(
     (delta: -1 | 1) => {
-      if (slides.length <= 1) return;
+      if (slides.length <= 1 || !cardAnimStartedRef.current) return;
       const cur = activeIndexRef.current;
       if (delta === 1 && cur >= slides.length - 1) {
         // Advancing past the final slide automatically closes the gift packet back into the orbit!
@@ -217,11 +237,11 @@ export const PhotoLightbox: React.FC<Props> = ({
 
   useEffect(() => {
     const updateDims = () =>
-      setDims(getPolaroidShowcaseDimensions(hasAnyCaptionInDeck || isMultiPhoto));
+      setDims(getPolaroidShowcaseDimensions(hasAnyCaptionInDeck || isMultiPhoto, hasCinemaTitle));
     updateDims();
     window.addEventListener('resize', updateDims);
     return () => window.removeEventListener('resize', updateDims);
-  }, [hasAnyCaptionInDeck, isMultiPhoto]);
+  }, [hasAnyCaptionInDeck, isMultiPhoto, hasCinemaTitle]);
 
   // Standard direct 720° 3D Polaroid flip (used for already-opened photos AND all close flights!)
   const applyPolaroidTransform = useCallback(
@@ -292,7 +312,7 @@ export const PhotoLightbox: React.FC<Props> = ({
       )}deg) scale(${scale.toFixed(4)})`;
       card.style.opacity = '1';
 
-      backdrop.style.opacity = `${clampedT.toFixed(3)}`;
+      backdrop.style.opacity = !closing && hasCinemaTitleRef.current ? '1' : `${clampedT.toFixed(3)}`;
 
       if (captionRef.current) {
         const capOpacity = closing
@@ -350,8 +370,8 @@ export const PhotoLightbox: React.FC<Props> = ({
       if (card.style.width !== `${targetW}px`) card.style.width = `${targetW}px`;
       if (card.style.height !== `${targetH}px`) card.style.height = `${targetH}px`;
 
-      // Smooth backdrop fade-in right from Act 1
-      backdrop.style.opacity = `${clamp01(raw / 0.28).toFixed(3)}`;
+      // Smooth backdrop fade-in right from Act 1 (or stay solid if already faded in for a cinema title!)
+      backdrop.style.opacity = hasCinemaTitleRef.current ? '1' : `${clamp01(raw / 0.28).toFixed(3)}`;
 
       // Trigger magical ascending chime fanfare right as the lid pops open!
       if (raw >= 0.30 && !fanfarePlayedRef.current) {
@@ -580,39 +600,123 @@ export const PhotoLightbox: React.FC<Props> = ({
   }, [isPresented, isClosing, prefersReducedMotion]);
 
   useEffect(() => {
-    if (!photo) return;
+    if (!photo) {
+      clearCinemaTimers();
+      setCinemaPhase('none');
+      return;
+    }
+    clearCinemaTimers();
     closeStartedRef.current = false;
     fanfarePlayedRef.current = false;
     setIsClosing(false);
     setIsPresented(false);
     idleOffsetRef.current = { dy: 0, rotZ: 0, rotY: 0 };
 
-    if (isFirstOpen && !prefersReducedMotion) {
-      applyUnboxFrame(origin, 0);
+    const startCardReveal = () => {
+      cardAnimStartedRef.current = true;
+      if (backdropRef.current) {
+        backdropRef.current.style.transition = '';
+      }
+      if (isFirstOpen && !prefersReducedMotion) {
+        applyUnboxFrame(origin, 0);
+      } else {
+        applyPolaroidTransform(origin, 0, 0, 0, false);
+      }
+      animFrameRef.current = window.requestAnimationFrame(() => {
+        runAnimation(false);
+      });
+    };
+
+    if (hasCinemaTitle && !prefersReducedMotion) {
+      // Act 0 — Cinema Title Curtain: show glowing film-title quote center-screen, then glide up & dock above card!
+      cardAnimStartedRef.current = false;
+      setCinemaPhase('intro');
+
+      if (cardRef.current) cardRef.current.style.opacity = '0';
+      if (giftBoxRef.current) giftBoxRef.current.style.opacity = '0';
+      if (giftFlashRef.current) giftFlashRef.current.style.opacity = '0';
+      for (let i = 0; i < sparkRefs.current.length; i++) {
+        const sp = sparkRefs.current[i];
+        if (sp) sp.style.opacity = '0';
+      }
+      if (backdropRef.current) {
+        backdropRef.current.style.transition = 'opacity 550ms ease-out';
+        backdropRef.current.style.opacity = '0';
+        animFrameRef.current = window.requestAnimationFrame(() => {
+          if (backdropRef.current && !closeStartedRef.current) {
+            backdropRef.current.style.opacity = '1';
+          }
+        });
+      }
+
+      // Romantic major-9th cinema harp arpeggio as the words bloom in
+      const cinemaChord = [523.25, 659.25, 783.99, 987.77, 1174.66];
+      cinemaChord.forEach((freq, idx) => {
+        const tid = window.setTimeout(() => {
+          if (!closeStartedRef.current) chimeAudio.playChime(freq, 0.08);
+        }, 120 + idx * 140);
+        cinemaTimersRef.current.push(tid);
+      });
+
+      // Glide cinema title smoothly upward to dock above the Polaroid card
+      const dockTid = window.setTimeout(() => {
+        if (!closeStartedRef.current) setCinemaPhase('docked');
+      }, 2550);
+      cinemaTimersRef.current.push(dockTid);
+
+      // Launch Polaroid / 3D gift unboxing right beneath the rising title
+      const cardTid = window.setTimeout(() => {
+        if (!closeStartedRef.current) startCardReveal();
+      }, 2760);
+      cinemaTimersRef.current.push(cardTid);
     } else {
-      applyPolaroidTransform(origin, 0, 0, 0, false);
+      setCinemaPhase(hasCinemaTitle ? 'docked' : 'none');
+      startCardReveal();
     }
 
-    animFrameRef.current = window.requestAnimationFrame(() => {
-      runAnimation(false);
-    });
-
     return () => {
+      clearCinemaTimers();
       if (animFrameRef.current !== null) {
         window.cancelAnimationFrame(animFrameRef.current);
         animFrameRef.current = null;
       }
     };
-  }, [photo?.id, origin, isFirstOpen, prefersReducedMotion, applyUnboxFrame, applyPolaroidTransform, runAnimation]);
+  }, [
+    photo?.id,
+    origin,
+    isFirstOpen,
+    hasCinemaTitle,
+    prefersReducedMotion,
+    clearCinemaTimers,
+    applyUnboxFrame,
+    applyPolaroidTransform,
+    runAnimation,
+  ]);
 
   const handleClose = useCallback(() => {
     if (!photo || closeStartedRef.current) return;
     closeStartedRef.current = true;
+    clearCinemaTimers();
     onCloseStart();
     setIsClosing(true);
     setIsPresented(false);
+
+    if (!cardAnimStartedRef.current) {
+      // Closed gracefully during the cinema title curtain before the card appeared
+      if (backdropRef.current) {
+        backdropRef.current.style.transition = 'opacity 280ms ease-out';
+        backdropRef.current.style.opacity = '0';
+      }
+      const tid = window.setTimeout(() => {
+        if (backdropRef.current) backdropRef.current.style.transition = '';
+        onClose();
+      }, 290);
+      cinemaTimersRef.current.push(tid);
+      return;
+    }
+
     runAnimation(true);
-  }, [photo, onCloseStart, runAnimation]);
+  }, [photo, clearCinemaTimers, onCloseStart, onClose, runAnimation]);
   handleCloseRef.current = handleClose;
 
   useEffect(() => {
@@ -642,11 +746,18 @@ export const PhotoLightbox: React.FC<Props> = ({
   const giftStyle = getSecretGiftStyle(packetVariant);
   const handHoverPrev = isMultiPhoto && !isFirstSlide && isPresented && !isClosing && hasHand && handCursorX < 0.34;
   const handHoverNext = isMultiPhoto && isPresented && !isClosing && hasHand && handCursorX > 0.66;
+  const maxCinemaUpShift = Math.max(0, window.innerHeight / 2 - 36);
+  const cinemaDockDeltaY = -Math.min(dims.height / 2 + 6, maxCinemaUpShift);
+  const cinemaDockScale = window.innerWidth < 640 ? 0.66 : 0.58;
+  const isCinemaDocked = cinemaPhase === 'docked';
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none"
-      style={{ perspective: '1500px' }}
+      style={{
+        perspective: '1500px',
+        paddingTop: hasCinemaTitle ? '56px' : undefined,
+      }}
     >
       {/* Smooth cinematic smoked backdrop */}
       <div
@@ -655,6 +766,95 @@ export const PhotoLightbox: React.FC<Props> = ({
         className="absolute inset-0 bg-[#03050a]/78 backdrop-blur-md pointer-events-auto"
         style={{ opacity: 0, willChange: 'opacity' }}
       />
+
+      {/* CINEMA TITLE SEQUENCE: Blooms center-screen like a film title, then glides smoothly above the card! */}
+      {hasCinemaTitle && cinemaPhase !== 'none' && (
+        <div
+          key={`cinema-${photo.id}`}
+          className="pointer-events-none fixed left-1/2 top-1/2 z-[56] flex w-[92vw] max-w-[820px] flex-col items-center text-center"
+          style={{
+            transform: isClosing
+              ? `translate3d(-50%, calc(-50% + ${(isCinemaDocked ? cinemaDockDeltaY - 12 : -14).toFixed(1)}px), 0) scale(${
+                  isCinemaDocked ? cinemaDockScale : 0.96
+                })`
+              : isCinemaDocked
+                ? `translate3d(-50%, calc(-50% + ${cinemaDockDeltaY.toFixed(1)}px), 0) scale(${cinemaDockScale})`
+                : 'translate3d(-50%, -50%, 0) scale(1)',
+            opacity: isClosing ? 0 : 1,
+            transition: isClosing
+              ? 'opacity 320ms ease-out, transform 360ms ease-out'
+              : 'transform 960ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease-out',
+            willChange: 'transform, opacity',
+          }}
+        >
+          {/* Warm atmospheric golden cinema halo behind the title during center-screen intro */}
+          <div
+            className="pointer-events-none absolute -inset-x-10 -inset-y-12 rounded-full transition-opacity duration-700"
+            style={{
+              background:
+                'radial-gradient(ellipse at center, rgba(251,191,36,0.22) 0%, rgba(245,158,11,0.06) 48%, rgba(0,0,0,0) 76%)',
+              opacity: isCinemaDocked ? 0.25 : 1,
+            }}
+          />
+
+          {/* Top delicate ornament (fades softly as title docks cleanly above the card) */}
+          <div
+            className={`flex items-center justify-center gap-3 text-[11px] sm:text-xs tracking-[0.28em] text-amber-200/80 transition-all duration-700 animate-cinema-kicker ${
+              isCinemaDocked ? 'mb-0 max-h-0 opacity-0 overflow-hidden' : 'mb-4 max-h-8 opacity-90'
+            }`}
+          >
+            <span>✦</span>
+            <span className="text-amber-300/95">♥</span>
+            <span>✦</span>
+          </div>
+
+          {/* Upper anamorphic golden cinema lens flare */}
+          <div
+            className={`h-px bg-gradient-to-r from-transparent via-amber-200/85 to-transparent transition-all duration-700 animate-cinema-flare ${
+              isCinemaDocked ? 'mb-1.5 w-44 opacity-50' : 'mb-5 w-64 sm:w-80 opacity-85'
+            }`}
+          />
+
+          {/* Main Cinema Title — Staggered word-by-word soft-focus reveal */}
+          <h2
+            className="relative px-3 text-[24px] sm:text-[38px] leading-[1.28] font-medium italic tracking-[0.04em] text-amber-50 drop-shadow-[0_0_28px_rgba(251,191,36,0.52)]"
+            style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+          >
+            <span
+              className="inline-block animate-cinema-word text-amber-200/85 mr-1"
+              style={{ animationDelay: '90ms' }}
+            >
+              “
+            </span>
+            {cinemaWords.map((word, idx) => (
+              <span
+                key={`${word}-${idx}`}
+                className="inline-block animate-cinema-word"
+                style={{
+                  animationDelay: `${140 + idx * 105}ms`,
+                  marginRight: idx < cinemaWords.length - 1 ? '0.28em' : '0.06em',
+                }}
+              >
+                {word}
+              </span>
+            ))}
+            <span
+              className="inline-block animate-cinema-word text-amber-200/85"
+              style={{ animationDelay: `${140 + cinemaWords.length * 105}ms` }}
+            >
+              ”
+            </span>
+          </h2>
+
+          {/* Lower anamorphic golden lens flare */}
+          <div
+            className={`h-px bg-gradient-to-r from-transparent via-amber-200/75 to-transparent transition-all duration-700 animate-cinema-flare ${
+              isCinemaDocked ? 'mt-1.5 w-36 opacity-45' : 'mt-5 w-52 sm:w-72 opacity-80'
+            }`}
+            style={{ animationDelay: '220ms' }}
+          />
+        </div>
+      )}
 
       {/* FIRST-TIME UNBOXING LAYER: Champagne Light Burst + 16 Golden Star Sparks + 3D Velvet Gift Box */}
       {isFirstOpen && (
