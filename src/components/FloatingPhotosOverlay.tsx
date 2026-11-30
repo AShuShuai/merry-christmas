@@ -653,55 +653,6 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   const isHoveringAnyPhoto = Boolean(photosReady && !isPhotoOpen && photoUnderCursor);
   const starrySkyOpacity = introProgress < 1 ? 0 : clamp01(photoVisibility);
 
-  // Build dynamic 3D Christmas Constellation lines linking neighboring visible packets around Chiara!
-  const constellationLinks: Array<{
-    key: string;
-    x1: number;
-    y1: number;
-    x2: number;
-    y2: number;
-    mx: number;
-    my: number;
-    opacity: number;
-    color: string;
-  }> = [];
-  if (starrySkyOpacity > 0.02 && projectedCards.length > 1) {
-    const linePalette = ['#FDE68A', '#FDA4AF', '#6EE7B7', '#FEF08A'];
-    for (let i = 0; i < projectedCards.length; i++) {
-      const a = projectedCards[i];
-      const b = projectedCards[(i + 1) % projectedCards.length];
-      if (!a || !b) continue;
-      if ((isPhotoOpen && a.photo.id === selectedPhotoId) || (isPhotoOpen && b.photo.id === selectedPhotoId)) {
-        continue;
-      }
-      const visA = a.cardEntrance * a.occlusionOpacity;
-      const visB = b.cardEntrance * b.occlusionOpacity;
-      const pairVis = Math.min(visA, visB);
-      if (pairVis < 0.22) continue;
-      // Avoid long lines cutting across the middle of Chiara's portrait
-      const dist = Math.hypot(b.screenX - a.screenX, b.screenY - a.screenY);
-      if (dist > width * 0.46) continue;
-      const mx = (a.screenX + b.screenX) * 0.5;
-      const my = (a.screenY + b.screenY) * 0.5;
-      const dxCenter = (mx - width * 0.5) / (width * 0.17);
-      const dyCenter = (my - height * 0.47) / (height * 0.28);
-      const centerFade = clamp01((dxCenter * dxCenter + dyCenter * dyCenter - 0.55) / 0.75);
-      const lineOpacity = pairVis * (0.14 + 0.26 * centerFade);
-      if (lineOpacity < 0.04) continue;
-      constellationLinks.push({
-        key: `${a.photo.id}-${b.photo.id}`,
-        x1: a.screenX,
-        y1: a.screenY,
-        x2: b.screenX,
-        y2: b.screenY,
-        mx,
-        my,
-        opacity: lineOpacity,
-        color: linePalette[i % linePalette.length],
-      });
-    }
-  }
-
   return (
     <div
       className="absolute inset-0 pointer-events-none overflow-hidden select-none"
@@ -771,30 +722,6 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
               />
             )
           )}
-
-          {/* Live Rotating 3D Christmas Constellation Threads linking orbiting gift packets */}
-          <svg
-            width={width}
-            height={height}
-            viewBox={`0 0 ${width} ${height}`}
-            className="absolute inset-0 h-full w-full overflow-visible"
-          >
-            {constellationLinks.map((link) => (
-              <g key={link.key} opacity={Number(link.opacity.toFixed(3))}>
-                <line
-                  x1={link.x1.toFixed(1)}
-                  y1={link.y1.toFixed(1)}
-                  x2={link.x2.toFixed(1)}
-                  y2={link.y2.toFixed(1)}
-                  stroke={link.color}
-                  strokeWidth="1.05"
-                  strokeDasharray="2.5 5.5"
-                  strokeLinecap="round"
-                />
-                <circle cx={link.mx.toFixed(1)} cy={link.my.toFixed(1)} r="1.6" fill={link.color} />
-              </g>
-            ))}
-          </svg>
         </div>
       )}
 
