@@ -123,13 +123,15 @@ export const PhotoLightbox: React.FC<Props> = ({
   const isMultiPhoto = slides.length > 1;
   const [activeIndex, setActiveIndex] = useState(0);
   const [slideAnimKey, setSlideAnimKey] = useState(0);
-  const [slideDirection, setSlideDirection] = useState<-1 | 1>(1);
   const [outgoingSlide, setOutgoingSlide] = useState<{
     slide: MemoryPhotoSlide;
+    slideIndex: number;
     dir: -1 | 1;
     key: number;
   } | null>(null);
   const outgoingTimerRef = useRef<number | null>(null);
+  const frontFaceRef = useRef<HTMLDivElement | null>(null);
+  const frontFaceAnimRef = useRef<Animation | null>(null);
   const activeIndexRef = useRef(0);
   activeIndexRef.current = activeIndex;
   const currentSlide = slides[Math.min(activeIndex, Math.max(0, slides.length - 1))];
@@ -207,9 +209,10 @@ export const PhotoLightbox: React.FC<Props> = ({
       window.clearTimeout(outgoingTimerRef.current);
       outgoingTimerRef.current = null;
     }
+    frontFaceAnimRef.current?.cancel();
+    frontFaceAnimRef.current = null;
     setActiveIndex(0);
     setSlideAnimKey(0);
-    setSlideDirection(1);
     setOutgoingSlide(null);
     slides.forEach((slide) => {
       const img = new window.Image();
@@ -220,6 +223,8 @@ export const PhotoLightbox: React.FC<Props> = ({
         window.clearTimeout(outgoingTimerRef.current);
         outgoingTimerRef.current = null;
       }
+      frontFaceAnimRef.current?.cancel();
+      frontFaceAnimRef.current = null;
     };
   }, [photo?.id, slides]);
 
@@ -229,18 +234,53 @@ export const PhotoLightbox: React.FC<Props> = ({
       if (outgoingTimerRef.current !== null) {
         window.clearTimeout(outgoingTimerRef.current);
       }
-      if (prevSlide) {
-        setOutgoingSlide({ slide: prevSlide, dir, key: Date.now() + Math.random() });
+      if (prevSlide && !prefersReducedMotion) {
+        setOutgoingSlide({
+          slide: prevSlide,
+          slideIndex: fromIdx,
+          dir,
+          key: Date.now() + Math.random(),
+        });
         outgoingTimerRef.current = window.setTimeout(() => {
           outgoingTimerRef.current = null;
           setOutgoingSlide(null);
-        }, 430);
+        }, 530);
       }
-      setSlideDirection(dir);
       setActiveIndex(toIdx);
       setSlideAnimKey((k) => k + 1);
+
+      // Physical 3D Polaroid deck motion on the ENTIRE card (zero inner cropping!)
+      if (!prefersReducedMotion && frontFaceRef.current?.animate) {
+        frontFaceAnimRef.current?.cancel();
+        const keyframes: Keyframe[] =
+          dir === 1
+            ? [
+                {
+                  transform: 'translate3d(10px, 6px, -22px) rotateZ(2.6deg) scale(0.945)',
+                  opacity: 0.82,
+                },
+                {
+                  transform: 'translate3d(0px, 0px, 0px) rotateZ(0deg) scale(1)',
+                  opacity: 1,
+                },
+              ]
+            : [
+                {
+                  transform: 'translate3d(-58%, -6%, 36px) rotateY(-20deg) rotateZ(-9deg) scale(0.9)',
+                  opacity: 0,
+                },
+                {
+                  transform: 'translate3d(0px, 0px, 0px) rotateY(0deg) rotateZ(0deg) scale(1)',
+                  opacity: 1,
+                },
+              ];
+        frontFaceAnimRef.current = frontFaceRef.current.animate(keyframes, {
+          duration: 500,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        });
+      }
     },
-    [slides]
+    [slides, prefersReducedMotion]
   );
 
   const stepSlide = useCallback(
@@ -751,6 +791,13 @@ export const PhotoLightbox: React.FC<Props> = ({
     if (!photo || closeStartedRef.current) return;
     closeStartedRef.current = true;
     clearCinemaTimers();
+    if (outgoingTimerRef.current !== null) {
+      window.clearTimeout(outgoingTimerRef.current);
+      outgoingTimerRef.current = null;
+    }
+    frontFaceAnimRef.current?.cancel();
+    frontFaceAnimRef.current = null;
+    setOutgoingSlide(null);
     onCloseStart();
     setIsClosing(true);
     setIsPresented(false);
@@ -1128,10 +1175,11 @@ export const PhotoLightbox: React.FC<Props> = ({
           </>
         )}
 
-        {/* FRONT FACE — Luxury Smoked-Glass & Champagne Gold Polaroid */}
+        {/* FRONT FACE — Luxury Smoked-Glass & Champagne Gold Polaroid (rises/swoops as a real physical card!) */}
         <div
-          className="absolute inset-0 flex flex-col overflow-hidden rounded-[24px] border border-amber-200/45 bg-gradient-to-b from-[#1a1d2a]/94 via-[#10121b]/97 to-[#090b10]/99 p-3.5 pb-4 backdrop-blur-xl shadow-[0_36px_110px_rgba(0,0,0,0.9),0_0_64px_rgba(251,191,36,0.24)] ring-1 ring-inset ring-white/10"
-          style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
+          ref={frontFaceRef}
+          className="absolute inset-0 z-20 flex flex-col overflow-hidden rounded-[24px] border border-amber-200/45 bg-gradient-to-b from-[#1a1d2a]/94 via-[#10121b]/97 to-[#090b10]/99 p-3.5 pb-4 backdrop-blur-xl shadow-[0_36px_110px_rgba(0,0,0,0.9),0_0_64px_rgba(251,191,36,0.24)] ring-1 ring-inset ring-white/10"
+          style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', willChange: 'transform, opacity' }}
         >
           {/* Top champagne gold light hairline */}
           <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/85 to-transparent" />
@@ -1147,52 +1195,30 @@ export const PhotoLightbox: React.FC<Props> = ({
             style={{ opacity: 0, willChange: 'transform, opacity' }}
           />
 
-          {/* Crisp Polaroid Photo Viewport (full-frame object-contain + directional Polaroid deck shuffle!) */}
+          {/* Crisp Polaroid Photo Viewport (full-frame object-contain + color-matched ambient blur!) */}
           <div className="relative flex-1 w-full overflow-hidden rounded-[15px] border border-amber-100/20 bg-black/95 shadow-inner flex items-center justify-center">
             {/* Soft ambient edge fill so vertical photos never look boxed by harsh black bars */}
             <img
-              key={`bg-${currentSlide.url}-${slideAnimKey}`}
               src={currentSlide.url}
               alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-35 select-none animate-[fadeIn_360ms_ease-out]"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-35 select-none"
               draggable={false}
             />
 
-            {/* Outgoing photo smoothly sliding out like flipping a real Polaroid from the deck */}
-            {outgoingSlide && (
-              <img
-                key={`out-${outgoingSlide.key}`}
-                src={outgoingSlide.slide.url}
-                alt=""
-                aria-hidden="true"
-                className={`pointer-events-none absolute inset-0 z-10 h-full w-full object-contain select-none drop-shadow-[0_8px_24px_rgba(0,0,0,0.55)] ${
-                  outgoingSlide.dir === 1 ? 'animate-slide-out-next' : 'animate-slide-out-prev'
-                }`}
-                draggable={false}
-              />
-            )}
-
-            {/* Incoming photo gliding cleanly into center focus */}
+            {/* Main full-frame Polaroid image (moves with the whole physical card — zero inner clipping!) */}
             <img
-              key={`fg-${currentSlide.url}-${slideAnimKey}`}
               src={currentSlide.url}
               alt={currentSlide.title || currentSlide.author || `Foto ${activeIndex + 1}`}
-              className={`relative z-20 h-full w-full object-contain select-none drop-shadow-[0_8px_24px_rgba(0,0,0,0.55)] ${
-                slideAnimKey > 0
-                  ? slideDirection === 1
-                    ? 'animate-slide-in-next'
-                    : 'animate-slide-in-prev'
-                  : 'animate-[fadeIn_240ms_ease-out]'
-              }`}
+              className="relative z-10 h-full w-full object-contain select-none drop-shadow-[0_8px_24px_rgba(0,0,0,0.55)]"
               draggable={false}
             />
 
-            {/* Brief golden glass shimmer gliding across the photo on every slide flip */}
+            {/* Brief golden glass shimmer gliding across the newly surfaced Polaroid */}
             {slideAnimKey > 0 && (
               <div
                 key={`sheen-${slideAnimKey}`}
-                className="pointer-events-none absolute inset-y-0 -left-1/2 z-20 w-1/2 bg-gradient-to-r from-transparent via-amber-100/35 to-transparent animate-slide-sheen"
+                className="pointer-events-none absolute inset-y-0 -left-1/2 z-20 w-1/2 bg-gradient-to-r from-transparent via-amber-100/30 to-transparent animate-slide-sheen"
               />
             )}
 
@@ -1288,27 +1314,22 @@ export const PhotoLightbox: React.FC<Props> = ({
 
               {hasCurrentCaption && (
                 <>
-                  <div
-                    key={`cap-${currentSlide.title ?? ''}-${currentSlide.subtitle ?? ''}`}
-                    className={slideAnimKey > 0 ? 'animate-slide-caption' : undefined}
-                  >
-                    {currentSlide.title?.trim() && (
-                      <h3
-                        className="text-center text-[15px] sm:text-[18px] leading-snug font-medium italic tracking-wide text-amber-50 drop-shadow-[0_2px_10px_rgba(251,191,36,0.28)]"
-                        style={{ fontFamily: '"Playfair Display", "Noto Serif SC", "STSong", "SimSun", Georgia, serif' }}
-                      >
-                        “{currentSlide.title.trim()}”
-                      </h3>
-                    )}
-                    {currentSlide.subtitle?.trim() && (
-                      <p
-                        className="mt-1.5 text-center text-[12.5px] sm:text-[14px] leading-snug italic tracking-wide text-amber-100/80"
-                        style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
-                      >
-                        {currentSlide.subtitle.trim()}
-                      </p>
-                    )}
-                  </div>
+                  {currentSlide.title?.trim() && (
+                    <h3
+                      className="text-center text-[15px] sm:text-[18px] leading-snug font-medium italic tracking-wide text-amber-50 drop-shadow-[0_2px_10px_rgba(251,191,36,0.28)]"
+                      style={{ fontFamily: '"Playfair Display", "Noto Serif SC", "STSong", "SimSun", Georgia, serif' }}
+                    >
+                      “{currentSlide.title.trim()}”
+                    </h3>
+                  )}
+                  {currentSlide.subtitle?.trim() && (
+                    <p
+                      className="mt-1.5 text-center text-[12.5px] sm:text-[14px] leading-snug italic tracking-wide text-amber-100/80"
+                      style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                    >
+                      {currentSlide.subtitle.trim()}
+                    </p>
+                  )}
                   {currentSlide.author?.trim() && (
                     <div className="mt-2.5 flex items-center justify-end gap-2.5">
                       <span className="h-px flex-1 bg-gradient-to-r from-transparent via-amber-200/25 to-amber-200/50" />
@@ -1325,6 +1346,91 @@ export const PhotoLightbox: React.FC<Props> = ({
             </div>
           )}
         </div>
+
+        {/* OUTGOING PHYSICAL 3D POLAROID CARD (peels off top of deck forward, or tucks back underneath backward!) */}
+        {outgoingSlide && !isClosing && (
+          <div
+            key={`ghost-card-${outgoingSlide.key}`}
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 flex flex-col overflow-hidden rounded-[24px] border border-amber-200/45 bg-gradient-to-b from-[#1a1d2a]/96 via-[#10121b]/98 to-[#090b10]/99 p-3.5 pb-4 shadow-[0_32px_90px_rgba(0,0,0,0.85),0_0_48px_rgba(251,191,36,0.2)] ring-1 ring-inset ring-white/10 ${
+              outgoingSlide.dir === 1
+                ? 'z-30 animate-polaroid-peel-out-next'
+                : 'z-10 animate-polaroid-tuck-prev'
+            }`}
+            style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', willChange: 'transform, opacity' }}
+          >
+            <div className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/85 to-transparent" />
+            <span className="pointer-events-none absolute left-3 top-2.5 text-[10px] text-amber-200/55">✦</span>
+            <span className="pointer-events-none absolute right-3 bottom-2.5 text-[10px] text-amber-200/45">✦</span>
+
+            <div className="relative flex-1 w-full overflow-hidden rounded-[15px] border border-amber-100/20 bg-black/95 shadow-inner flex items-center justify-center">
+              <img
+                src={outgoingSlide.slide.url}
+                alt=""
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-35 select-none"
+                draggable={false}
+              />
+              <img
+                src={outgoingSlide.slide.url}
+                alt=""
+                className="relative z-10 h-full w-full object-contain select-none drop-shadow-[0_8px_24px_rgba(0,0,0,0.55)]"
+                draggable={false}
+              />
+              {isMultiPhoto && (
+                <div className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-1.5 rounded-full border border-amber-200/45 bg-black/60 px-2.5 py-1 text-[11px] font-medium tracking-wider text-amber-100 shadow-lg backdrop-blur-md">
+                  <span className="text-[9px] text-amber-300">✦</span>
+                  <span>
+                    {outgoingSlide.slideIndex + 1} / {slides.length}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {(hasAnyCaptionInDeck || isMultiPhoto) && (
+              <div className="flex flex-col px-2.5 pt-3 pb-0.5">
+                {isMultiPhoto && (
+                  <div className="mb-2 flex items-center justify-center gap-1.5">
+                    {slides.map((s, idx) => (
+                      <span
+                        key={`ghost-dot-${s.url}-${idx}`}
+                        className={`h-1.5 rounded-full ${
+                          idx === outgoingSlide.slideIndex ? 'w-5 bg-amber-300' : 'w-1.5 bg-amber-100/30'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
+                {outgoingSlide.slide.title?.trim() && (
+                  <h3
+                    className="text-center text-[15px] sm:text-[18px] leading-snug font-medium italic tracking-wide text-amber-50"
+                    style={{ fontFamily: '"Playfair Display", "Noto Serif SC", "STSong", "SimSun", Georgia, serif' }}
+                  >
+                    “{outgoingSlide.slide.title.trim()}”
+                  </h3>
+                )}
+                {outgoingSlide.slide.subtitle?.trim() && (
+                  <p
+                    className="mt-1.5 text-center text-[12.5px] sm:text-[14px] leading-snug italic tracking-wide text-amber-100/80"
+                    style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                  >
+                    {outgoingSlide.slide.subtitle.trim()}
+                  </p>
+                )}
+                {outgoingSlide.slide.author?.trim() && (
+                  <div className="mt-2.5 flex items-center justify-end gap-2.5">
+                    <span className="h-px flex-1 bg-gradient-to-r from-transparent via-amber-200/25 to-amber-200/50" />
+                    <span
+                      className="shrink-0 text-sm sm:text-[15px] italic tracking-wider text-amber-200"
+                      style={{ fontFamily: '"Playfair Display", "Noto Serif SC", "STSong", "SimSun", Georgia, serif' }}
+                    >
+                      ~ {outgoingSlide.slide.author.trim()}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* BACK FACE — Luxury Embossed Gold & Midnight Obsidian Reverse (visible during 360°/720° 3D flips!) */}
         <div

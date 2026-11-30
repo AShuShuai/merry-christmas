@@ -166,56 +166,52 @@ body,
   animation: cinemaSubtitleFade 1100ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* Multi-photo Polaroid deck transitions (forward & backward) */
-@keyframes slideInNext {
+/* Multi-photo 3D Polaroid Deck Peel & Deal transitions (whole physical card!) */
+@keyframes polaroidPeelOutNext {
   0% {
-    opacity: 0;
-    transform: translate3d(26%, 1.5%, 0) scale(0.94) rotate(2.4deg);
-    filter: blur(3px);
+    opacity: 1;
+    transform: translate3d(0, 0, 2px) rotateY(0deg) rotateZ(0deg) scale(1);
+  }
+  26% {
+    opacity: 1;
+    transform: translate3d(-13%, -2.5%, 28px) rotateY(-7deg) rotateZ(-3.2deg) scale(1.015);
   }
   100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
-    filter: blur(0px);
+    opacity: 0;
+    transform: translate3d(-66%, -7%, 42px) rotateY(-24deg) rotateZ(-10.5deg) scale(0.88);
   }
 }
 
-@keyframes slideOutNext {
+@keyframes polaroidRiseNext {
   0% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
-    filter: blur(0px);
+    opacity: 0.78;
+    transform: translate3d(10px, 5px, -22px) rotateZ(2.6deg) scale(0.945);
   }
   100% {
-    opacity: 0;
-    transform: translate3d(-34%, -2%, 0) scale(0.91) rotate(-3.8deg);
-    filter: blur(3px);
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotateZ(0deg) scale(1);
   }
 }
 
-@keyframes slideInPrev {
+@keyframes polaroidFlyInPrev {
   0% {
     opacity: 0;
-    transform: translate3d(-26%, 1.5%, 0) scale(0.94) rotate(-2.4deg);
-    filter: blur(3px);
+    transform: translate3d(-58%, -6%, 38px) rotateY(-20deg) rotateZ(-9deg) scale(0.9);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
-    filter: blur(0px);
+    transform: translate3d(0, 0, 0) rotateY(0deg) rotateZ(0deg) scale(1);
   }
 }
 
-@keyframes slideOutPrev {
+@keyframes polaroidTuckPrev {
   0% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
-    filter: blur(0px);
+    transform: translate3d(0, 0, 0) rotateZ(0deg) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(34%, -2%, 0) scale(0.91) rotate(3.8deg);
-    filter: blur(3px);
+    transform: translate3d(12px, 7px, -22px) rotateZ(3deg) scale(0.935);
   }
 }
 
@@ -225,7 +221,7 @@ body,
     transform: translateX(-140%) skewX(-24deg);
   }
   45% {
-    opacity: 0.42;
+    opacity: 0.36;
   }
   100% {
     opacity: 0;
@@ -233,39 +229,24 @@ body,
   }
 }
 
-@keyframes slideCaptionIn {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 7px, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+.animate-polaroid-peel-out-next {
+  animation: polaroidPeelOutNext 520ms cubic-bezier(0.32, 0.02, 0.2, 1) forwards;
 }
 
-.animate-slide-in-next {
-  animation: slideInNext 430ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.animate-polaroid-rise-next {
+  animation: polaroidRiseNext 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.animate-slide-out-next {
-  animation: slideOutNext 400ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+.animate-polaroid-fly-in-prev {
+  animation: polaroidFlyInPrev 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.animate-slide-in-prev {
-  animation: slideInPrev 430ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.animate-slide-out-prev {
-  animation: slideOutPrev 400ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+.animate-polaroid-tuck-prev {
+  animation: polaroidTuckPrev 440ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-slide-sheen {
-  animation: slideSheenSweep 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.animate-slide-caption {
-  animation: slideCaptionIn 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: slideSheenSweep 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -274,12 +255,11 @@ body,
   .animate-cinema-word,
   .animate-cinema-flare,
   .animate-cinema-kicker,
-  .animate-slide-in-next,
-  .animate-slide-out-next,
-  .animate-slide-in-prev,
-  .animate-slide-out-prev,
-  .animate-slide-sheen,
-  .animate-slide-caption {
+  .animate-polaroid-peel-out-next,
+  .animate-polaroid-rise-next,
+  .animate-polaroid-fly-in-prev,
+  .animate-polaroid-tuck-prev,
+  .animate-slide-sheen {
     animation-duration: 0.01ms;
   }
 }
