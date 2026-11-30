@@ -123,6 +123,13 @@ export const PhotoLightbox: React.FC<Props> = ({
   const isMultiPhoto = slides.length > 1;
   const [activeIndex, setActiveIndex] = useState(0);
   const [slideAnimKey, setSlideAnimKey] = useState(0);
+  const [slideDirection, setSlideDirection] = useState<-1 | 1>(1);
+  const [outgoingSlide, setOutgoingSlide] = useState<{
+    slide: MemoryPhotoSlide;
+    dir: -1 | 1;
+    key: number;
+  } | null>(null);
+  const outgoingTimerRef = useRef<number | null>(null);
   const activeIndexRef = useRef(0);
   activeIndexRef.current = activeIndex;
   const currentSlide = slides[Math.min(activeIndex, Math.max(0, slides.length - 1))];
@@ -196,13 +203,45 @@ export const PhotoLightbox: React.FC<Props> = ({
 
   // Reset active slide to 0 & preload all slides in this packet for instant zero-flicker flipping!
   useEffect(() => {
+    if (outgoingTimerRef.current !== null) {
+      window.clearTimeout(outgoingTimerRef.current);
+      outgoingTimerRef.current = null;
+    }
     setActiveIndex(0);
     setSlideAnimKey(0);
+    setSlideDirection(1);
+    setOutgoingSlide(null);
     slides.forEach((slide) => {
       const img = new window.Image();
       img.src = slide.url;
     });
+    return () => {
+      if (outgoingTimerRef.current !== null) {
+        window.clearTimeout(outgoingTimerRef.current);
+        outgoingTimerRef.current = null;
+      }
+    };
   }, [photo?.id, slides]);
+
+  const triggerSlideTransition = useCallback(
+    (fromIdx: number, toIdx: number, dir: -1 | 1) => {
+      const prevSlide = slides[fromIdx];
+      if (outgoingTimerRef.current !== null) {
+        window.clearTimeout(outgoingTimerRef.current);
+      }
+      if (prevSlide) {
+        setOutgoingSlide({ slide: prevSlide, dir, key: Date.now() + Math.random() });
+        outgoingTimerRef.current = window.setTimeout(() => {
+          outgoingTimerRef.current = null;
+          setOutgoingSlide(null);
+        }, 430);
+      }
+      setSlideDirection(dir);
+      setActiveIndex(toIdx);
+      setSlideAnimKey((k) => k + 1);
+    },
+    [slides]
+  );
 
   const stepSlide = useCallback(
     (delta: -1 | 1) => {
@@ -219,20 +258,18 @@ export const PhotoLightbox: React.FC<Props> = ({
       }
       chimeAudio.playChime(delta === 1 ? 1174.66 : 987.77, 0.09);
       const next = Math.max(0, Math.min(slides.length - 1, cur + delta));
-      setActiveIndex(next);
-      setSlideAnimKey((k) => k + 1);
+      triggerSlideTransition(cur, next, delta);
     },
-    [slides.length]
+    [slides.length, triggerSlideTransition]
   );
 
   const jumpToSlide = useCallback(
     (index: number) => {
       if (index === activeIndex || index < 0 || index >= slides.length) return;
       chimeAudio.playChime(1046.5, 0.09);
-      setActiveIndex(index);
-      setSlideAnimKey((k) => k + 1);
+      triggerSlideTransition(activeIndex, index, index > activeIndex ? 1 : -1);
     },
-    [activeIndex, slides.length]
+    [activeIndex, slides.length, triggerSlideTransition]
   );
 
   // Respond to hand-tracking left/right pinch navigation inside multi-photo packets
@@ -1057,16 +1094,24 @@ export const PhotoLightbox: React.FC<Props> = ({
         {isMultiPhoto && isPresented && !isClosing && (
           <>
             <div
-              className="pointer-events-none absolute inset-0 rounded-[24px] border border-amber-200/25 bg-[#0e1018]/80 shadow-xl transition-transform duration-300"
+              className="pointer-events-none absolute inset-0 rounded-[24px] border border-amber-200/25 bg-[#0e1018]/80 shadow-xl transition-transform duration-300 ease-out"
               style={{
-                transform: 'translate3d(-10px, 6px, -24px) rotateZ(-3.2deg)',
+                transform: outgoingSlide
+                  ? `translate3d(${outgoingSlide.dir === 1 ? '-15px' : '-6px'}, 8px, -24px) rotateZ(${
+                      outgoingSlide.dir === 1 ? '-4.8deg' : '-1.8deg'
+                    })`
+                  : 'translate3d(-10px, 6px, -24px) rotateZ(-3.2deg)',
                 backfaceVisibility: 'hidden',
               }}
             />
             <div
-              className="pointer-events-none absolute inset-0 rounded-[24px] border border-amber-200/30 bg-[#121520]/85 shadow-xl transition-transform duration-300"
+              className="pointer-events-none absolute inset-0 rounded-[24px] border border-amber-200/30 bg-[#121520]/85 shadow-xl transition-transform duration-300 ease-out"
               style={{
-                transform: 'translate3d(9px, 4px, -14px) rotateZ(2.6deg)',
+                transform: outgoingSlide
+                  ? `translate3d(${outgoingSlide.dir === 1 ? '5px' : '14px'}, 6px, -14px) rotateZ(${
+                      outgoingSlide.dir === 1 ? '1.3deg' : '4.4deg'
+                    })`
+                  : 'translate3d(9px, 4px, -14px) rotateZ(2.6deg)',
                 backfaceVisibility: 'hidden',
               }}
             />
@@ -1092,7 +1137,7 @@ export const PhotoLightbox: React.FC<Props> = ({
             style={{ opacity: 0, willChange: 'transform, opacity' }}
           />
 
-          {/* Crisp Polaroid Photo Viewport (full-frame object-contain + color-matched ambient blur for portrait/landscape!) */}
+          {/* Crisp Polaroid Photo Viewport (full-frame object-contain + directional Polaroid deck shuffle!) */}
           <div className="relative flex-1 w-full overflow-hidden rounded-[15px] border border-amber-100/20 bg-black/95 shadow-inner flex items-center justify-center">
             {/* Soft ambient edge fill so vertical photos never look boxed by harsh black bars */}
             <img
@@ -1100,17 +1145,48 @@ export const PhotoLightbox: React.FC<Props> = ({
               src={currentSlide.url}
               alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-35 select-none transition-opacity duration-300"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-35 select-none animate-[fadeIn_360ms_ease-out]"
               draggable={false}
             />
+
+            {/* Outgoing photo smoothly sliding out like flipping a real Polaroid from the deck */}
+            {outgoingSlide && (
+              <img
+                key={`out-${outgoingSlide.key}`}
+                src={outgoingSlide.slide.url}
+                alt=""
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-0 z-10 h-full w-full object-contain select-none drop-shadow-[0_8px_24px_rgba(0,0,0,0.55)] ${
+                  outgoingSlide.dir === 1 ? 'animate-slide-out-next' : 'animate-slide-out-prev'
+                }`}
+                draggable={false}
+              />
+            )}
+
+            {/* Incoming photo gliding cleanly into center focus */}
             <img
               key={`fg-${currentSlide.url}-${slideAnimKey}`}
               src={currentSlide.url}
               alt={currentSlide.title || currentSlide.author || `Foto ${activeIndex + 1}`}
-              className="relative z-10 h-full w-full object-contain select-none drop-shadow-[0_8px_24px_rgba(0,0,0,0.55)] animate-[fadeIn_240ms_ease-out]"
+              className={`relative z-20 h-full w-full object-contain select-none drop-shadow-[0_8px_24px_rgba(0,0,0,0.55)] ${
+                slideAnimKey > 0
+                  ? slideDirection === 1
+                    ? 'animate-slide-in-next'
+                    : 'animate-slide-in-prev'
+                  : 'animate-[fadeIn_240ms_ease-out]'
+              }`}
               draggable={false}
             />
-            <div className="pointer-events-none absolute inset-0 z-10 shadow-[inset_0_0_36px_rgba(0,0,0,0.34)]" />
+
+            {/* Brief golden glass shimmer gliding across the photo on every slide flip */}
+            {slideAnimKey > 0 && (
+              <div
+                key={`sheen-${slideAnimKey}`}
+                className="pointer-events-none absolute inset-y-0 -left-1/2 z-20 w-1/2 bg-gradient-to-r from-transparent via-amber-100/35 to-transparent animate-slide-sheen"
+              />
+            )}
+
+            <div className="pointer-events-none absolute inset-0 z-20 shadow-[inset_0_0_36px_rgba(0,0,0,0.34)]" />
 
             {/* Multi-Photo Counter Pill (top-left) */}
             {isMultiPhoto && isPresented && !isClosing && (
@@ -1202,22 +1278,27 @@ export const PhotoLightbox: React.FC<Props> = ({
 
               {hasCurrentCaption && (
                 <>
-                  {currentSlide.title?.trim() && (
-                    <h3
-                      className="text-center text-[15px] sm:text-[18px] leading-snug font-medium italic tracking-wide text-amber-50 drop-shadow-[0_2px_10px_rgba(251,191,36,0.28)]"
-                      style={{ fontFamily: '"Playfair Display", "Noto Serif SC", "STSong", "SimSun", Georgia, serif' }}
-                    >
-                      “{currentSlide.title.trim()}”
-                    </h3>
-                  )}
-                  {currentSlide.subtitle?.trim() && (
-                    <p
-                      className="mt-1.5 text-center text-[12.5px] sm:text-[14px] leading-snug italic tracking-wide text-amber-100/80"
-                      style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
-                    >
-                      {currentSlide.subtitle.trim()}
-                    </p>
-                  )}
+                  <div
+                    key={`cap-${currentSlide.title ?? ''}-${currentSlide.subtitle ?? ''}`}
+                    className={slideAnimKey > 0 ? 'animate-slide-caption' : undefined}
+                  >
+                    {currentSlide.title?.trim() && (
+                      <h3
+                        className="text-center text-[15px] sm:text-[18px] leading-snug font-medium italic tracking-wide text-amber-50 drop-shadow-[0_2px_10px_rgba(251,191,36,0.28)]"
+                        style={{ fontFamily: '"Playfair Display", "Noto Serif SC", "STSong", "SimSun", Georgia, serif' }}
+                      >
+                        “{currentSlide.title.trim()}”
+                      </h3>
+                    )}
+                    {currentSlide.subtitle?.trim() && (
+                      <p
+                        className="mt-1.5 text-center text-[12.5px] sm:text-[14px] leading-snug italic tracking-wide text-amber-100/80"
+                        style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                      >
+                        {currentSlide.subtitle.trim()}
+                      </p>
+                    )}
+                  </div>
                   {currentSlide.author?.trim() && (
                     <div className="mt-2.5 flex items-center justify-end gap-2.5">
                       <span className="h-px flex-1 bg-gradient-to-r from-transparent via-amber-200/25 to-amber-200/50" />

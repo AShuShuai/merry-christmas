@@ -166,12 +166,120 @@ body,
   animation: cinemaSubtitleFade 1100ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* Multi-photo Polaroid deck transitions (forward & backward) */
+@keyframes slideInNext {
+  0% {
+    opacity: 0;
+    transform: translate3d(26%, 1.5%, 0) scale(0.94) rotate(2.4deg);
+    filter: blur(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+    filter: blur(0px);
+  }
+}
+
+@keyframes slideOutNext {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-34%, -2%, 0) scale(0.91) rotate(-3.8deg);
+    filter: blur(3px);
+  }
+}
+
+@keyframes slideInPrev {
+  0% {
+    opacity: 0;
+    transform: translate3d(-26%, 1.5%, 0) scale(0.94) rotate(-2.4deg);
+    filter: blur(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+    filter: blur(0px);
+  }
+}
+
+@keyframes slideOutPrev {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(34%, -2%, 0) scale(0.91) rotate(3.8deg);
+    filter: blur(3px);
+  }
+}
+
+@keyframes slideSheenSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-140%) skewX(-24deg);
+  }
+  45% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(260%) skewX(-24deg);
+  }
+}
+
+@keyframes slideCaptionIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-slide-in-next {
+  animation: slideInNext 430ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-slide-out-next {
+  animation: slideOutNext 400ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.animate-slide-in-prev {
+  animation: slideInPrev 430ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-slide-out-prev {
+  animation: slideOutPrev 400ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.animate-slide-sheen {
+  animation: slideSheenSweep 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-slide-caption {
+  animation: slideCaptionIn 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-out,
   .animate-scale-down,
   .animate-cinema-word,
   .animate-cinema-flare,
-  .animate-cinema-kicker {
+  .animate-cinema-kicker,
+  .animate-slide-in-next,
+  .animate-slide-out-next,
+  .animate-slide-in-prev,
+  .animate-slide-out-prev,
+  .animate-slide-sheen,
+  .animate-slide-caption {
     animation-duration: 0.01ms;
   }
 }
