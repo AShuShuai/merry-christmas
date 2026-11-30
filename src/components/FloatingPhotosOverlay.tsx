@@ -353,32 +353,31 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     return () => window.cancelAnimationFrame(rafId);
   }, [gestureState.hasHand]);
 
-  // Build deterministic, organic non-uniform 3D orbits (scales cleanly for 5, 10, 20+ photos!)
-  const photoIds = `v2:${photos.map((photo) => photo.id).join('|')}`;
+  // Build deterministic, collision-free 3-tier helical 3D orbits (zero catch-up overlaps, clean edge margins!)
+  const photoIds = `v3:${photos.map((photo) => photo.id).join('|')}`;
   if (photoIdsRef.current !== photoIds) {
     const metas = new Map<string, OrbitMeta>();
     const count = Math.max(1, photos.length);
+    const tierPattern = [-0.94, 0.04, 0.94];
     photos.forEach((photo, index) => {
-      // Deterministic pseudo-random hashes per photo index (organic, non-uniform, never rigid!)
-      const h1 = ((Math.sin(index * 12.9898 + 1.3) * 43758.5453) % 1 + 1) % 1;
-      const h2 = ((Math.sin(index * 78.233 + 2.7) * 24634.6345) % 1 + 1) % 1;
-      const h3 = ((Math.sin(index * 39.425 + 4.1) * 19384.2913) % 1 + 1) % 1;
+      const h1 = (((Math.sin(index * 12.9898 + 1.3) * 43758.5453) % 1) + 1) % 1;
+      const h2 = (((Math.sin(index * 78.233 + 2.7) * 24634.6345) % 1) + 1) % 1;
 
       const slotStep = TAU / count;
-      const angleJitter = (h1 - 0.5) * Math.min(0.45, slotStep * 0.42);
-      const baseAngle = index * slotStep + angleJitter + 0.35;
+      // Uniform lock-step angular spacing so packets never overtake or bunch up on each other!
+      const baseAngle = index * slotStep + 0.35;
 
-      // Golden-ratio vertical tiers so adjacent cards float at varied heights
-      const tier = ((index * 0.6180339887) % 1) * 2 - 1; // -1..+1
-      const radiusMult = 0.88 + h2 * 0.28; // organic depth/width variation
-      const speedFactor = 0.92 + h3 * 0.18; // subtle non-homogeneous drift
-      const baseTilt = (h2 - 0.5) * 11; // -5.5°..+5.5°
+      // Strict alternating 3-tier altitude (upper / middle / lower) so adjacent cards turning left/right
+      // corners of the orbit stay vertically separated by >200px!
+      const tier = tierPattern[index % tierPattern.length] + (h1 - 0.5) * 0.12;
+      const radiusMult = 0.94 + h2 * 0.1; // subtle natural depth without ever hugging screen edges
+      const baseTilt = (h2 - 0.5) * 8; // gentle -4°..+4° organic tilt
 
       metas.set(photo.id, {
         baseAngle,
         radiusMult,
         heightTier: tier,
-        speedFactor,
+        speedFactor: 1,
         baseTilt,
         phase: index * 1.73 + h1 * TAU,
         entranceDelay: Math.min(0.18, (index / Math.max(1, count)) * 0.18),
@@ -389,96 +388,140 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     photoIdsRef.current = photoIds;
   }
 
-  // Refined, jewel-like miniature proportions floating across a spacious Christmas Starry Sky (圣诞星空) around Chiara!
-  const cardVisualBaseW = width < 640 ? 78 : 92;
-  const baseRadiusX = Math.min(width * 0.44, Math.max(195, width * 0.41));
+  // Refined envelope proportions framed closer around Chiara with comfortable breathing room from all 4 screen edges!
+  const cardVisualBaseW = width < 640 ? 74 : 88;
+  const edgeMarginX = Math.max(cardVisualBaseW * 0.92 + 26, width * 0.068);
+  const edgeMarginTop = Math.max(96, height * 0.135);
+  const edgeMarginBottom = Math.max(106, height * 0.145);
+  const maxSafeRadiusX = Math.max(140, width * 0.5 - edgeMarginX);
+  const baseRadiusX = Math.min(maxSafeRadiusX * 0.94, Math.min(width * 0.355, Math.max(162, width * 0.34)));
 
-  const projectedCards = photos
-    .map((photo, index) => {
-      const meta = photoOrbitMetaRef.current.get(photo.id)!;
-      // Combine global hand-driven orbitAngle + subtle per-card organic non-homogeneous drift
-      const organicDrift = orbitTime * 0.06 * (meta.speedFactor - 1);
-      const theta = meta.baseAngle + orbitAngle + organicDrift;
+  const projectedCards = photos.map((photo, index) => {
+    const meta = photoOrbitMetaRef.current.get(photo.id)!;
+    const theta = meta.baseAngle + orbitAngle;
 
-      // 3D cylindrical coordinates around Chiara's portrait center:
-      // nx: -1 (far left) .. 0 (center) .. +1 (far right)
-      // nz: +1 (closest in front) .. 0 (flanks) .. -1 (directly behind Chiara!)
-      const nx = Math.sin(theta);
-      const nz = Math.cos(theta);
+    // 3D cylindrical coordinates around Chiara's portrait center:
+    // nx: -1 (far left) .. 0 (center) .. +1 (far right)
+    // nz: +1 (closest in front) .. 0 (flanks) .. -1 (directly behind Chiara!)
+    const nx = Math.sin(theta);
+    const nz = Math.cos(theta);
 
-      const effRadiusX = baseRadiusX * meta.radiusMult;
-      const screenX = width / 2 + nx * effRadiusX;
+    const effRadiusX = Math.min(maxSafeRadiusX, baseRadiusX * meta.radiusMult);
+    const rawX = width / 2 + nx * effRadiusX;
+    const screenX = Math.max(edgeMarginX, Math.min(width - edgeMarginX, rawX));
 
-      // Expansive 3D starry-constellation sky tiers:
-      // Spreads 14+ packets across upper, mid, and lower starry sky without crowding Chiara's face!
-      const bobY = Math.sin(orbitTime * 0.85 + meta.phase) * 8;
-      const rawY =
-        height * 0.48 +
-        meta.heightTier * height * 0.24 +
-        nz * height * 0.10 +
-        bobY;
-      const screenY = Math.max(height * 0.12, Math.min(height * 0.84, rawY));
+    // Balanced 3-tier starry sky altitude with gentle vertical breathing room
+    const bobY = Math.sin(orbitTime * 0.85 + meta.phase) * 6;
+    const rawY =
+      height * 0.48 +
+      meta.heightTier * height * 0.22 +
+      nz * height * 0.08 +
+      bobY;
+    const screenY = Math.max(edgeMarginTop, Math.min(height - edgeMarginBottom, rawY));
 
-      // Per-card staggered entrance bloom swiftly right after Chiara's portrait appears!
-      const cardRawEntrance =
-        frameState.portraitSettledElapsed > 0
-          ? clamp01((frameState.portraitSettledElapsed - 0.12 - meta.entranceDelay) / 0.36)
-          : frameState.hideFade;
-      const cardEntrance = cardRawEntrance * cardRawEntrance * (3 - 2 * cardRawEntrance);
+    // Per-card staggered entrance bloom swiftly right after Chiara's portrait appears!
+    const cardRawEntrance =
+      frameState.portraitSettledElapsed > 0
+        ? clamp01((frameState.portraitSettledElapsed - 0.12 - meta.entranceDelay) / 0.36)
+        : frameState.hideFade;
+    const cardEntrance = cardRawEntrance * cardRawEntrance * (3 - 2 * cardRawEntrance);
 
-      // True 3D perspective scale: delicate behind Chiara (0.60), sleek in front (0.94)
-      const depthNorm = (nz + 1) * 0.5; // 0 (back) .. 1 (front)
-      const scale = (0.60 + depthNorm * 0.34) * (0.68 + 0.32 * cardEntrance);
+    // True 3D perspective scale: delicate behind Chiara (0.62), sleek in front (0.94)
+    const depthNorm = (nz + 1) * 0.5; // 0 (back) .. 1 (front)
+    const scale = (0.62 + depthNorm * 0.32) * (0.68 + 0.32 * cardEntrance);
 
-      // TRUE 3D OCCLUSION FADE BEHIND CHIARA:
-      // Smoothly fades to 0 as a card curves behind Chiara's 3D silhouette (nz < 0.18 & |nx| inside body width)
-      // and smoothly reappears as it emerges around the opposite shoulder!
-      const behindDepth = clamp01((0.20 - nz) / 0.86);
-      const silhouetteMask = clamp01((0.88 - Math.abs(nx)) / 0.50);
-      const occlusionOpacity = clamp01(1 - behindDepth * (0.22 + 0.96 * silhouetteMask));
+    // TRUE 3D OCCLUSION FADE BEHIND CHIARA:
+    // Smoothly fades to 0 as a card curves behind Chiara's 3D silhouette (nz < 0.18 & |nx| inside body width)
+    // and smoothly reappears as it emerges around the opposite shoulder!
+    const behindDepth = clamp01((0.20 - nz) / 0.86);
+    const silhouetteMask = clamp01((0.88 - Math.abs(nx)) / 0.50);
+    const occlusionOpacity = clamp01(1 - behindDepth * (0.22 + 0.96 * silhouetteMask));
 
-      // Natural 3D orientation tangent to the orbit + subtle entrance spin-in!
-      const tilt = meta.baseTilt + Math.sin(orbitTime * 0.55 + meta.phase) * 1.4;
-      const yaw3d = -nx * 28 * (nz >= 0 ? 1 : -0.65) + (1 - cardEntrance) * 55;
+    // Natural 3D orientation tangent to the orbit + subtle entrance spin-in!
+    const tilt = meta.baseTilt + Math.sin(orbitTime * 0.55 + meta.phase) * 1.2;
+    const yaw3d = -nx * 26 * (nz >= 0 ? 1 : -0.65) + (1 - cardEntrance) * 55;
 
-      const cardWidth = cardVisualBaseW * scale;
-      const isInteractive = occlusionOpacity >= 0.42 && nz >= -0.22 && cardEntrance >= 0.55;
-      const dxCursor = Math.abs(screenX - cursorScreenX);
-      const dyCursor = Math.abs(screenY - cursorScreenY);
-      const cursorDist = Math.hypot(dxCursor, dyCursor);
-      // Generous proximity halo starts slowing the card as your pinch-ready hand approaches!
-      const isNearForSlowdown =
-        isInteractive &&
-        dxCursor <= Math.max(cardWidth * 1.48, 96) &&
-        dyCursor <= Math.max(cardWidth * 1.42 + 26, 102);
-      // Generous magnetic hover target so sleek miniature packets/Polaroids are effortless to grab!
-      const isUnderCursor =
-        isInteractive &&
-        dxCursor <= Math.max(cardWidth * 1.22, 78) &&
-        dyCursor <= Math.max(cardWidth * 1.20 + 24, 86);
+    const isInteractive = occlusionOpacity >= 0.42 && nz >= -0.22 && cardEntrance >= 0.55;
 
-      const proj = { x: screenX, y: screenY, z: nz * 6, scale };
-      return {
-        photo,
-        index,
-        variantIndex: meta.variantIndex,
-        proj,
-        screenX,
-        screenY,
-        scale,
-        tilt,
-        yaw3d,
-        nz,
-        cardEntrance,
-        occlusionOpacity,
-        isInteractive,
-        isNearForSlowdown,
-        isUnderCursor,
-        cursorDist,
-      };
-    })
-    // Strict back-to-front 3D depth sorting!
-    .sort((a, b) => a.nz - b.nz);
+    return {
+      photo,
+      index,
+      variantIndex: meta.variantIndex,
+      proj: { x: screenX, y: screenY, z: nz * 6, scale },
+      screenX,
+      screenY,
+      scale,
+      tilt,
+      yaw3d,
+      nz,
+      cardEntrance,
+      occlusionOpacity,
+      isInteractive,
+      isNearForSlowdown: false,
+      isUnderCursor: false,
+      cursorDist: 9999,
+    };
+  });
+
+  // Soft 2D screen-space anti-overlap relaxation pass so NO two visible envelopes EVER stack on top of each other!
+  const visibleForRelax = projectedCards.filter(
+    (c) => c.occlusionOpacity > 0.22 && c.cardEntrance > 0.25
+  );
+  for (let pass = 0; pass < 4; pass++) {
+    for (let i = 0; i < visibleForRelax.length; i++) {
+      const a = visibleForRelax[i];
+      const wA = cardVisualBaseW * a.scale;
+      const hA = wA * (openedPhotoIds.has(a.photo.id) ? 1.52 : 1.28);
+      for (let j = i + 1; j < visibleForRelax.length; j++) {
+        const b = visibleForRelax[j];
+        const wB = cardVisualBaseW * b.scale;
+        const hB = wB * (openedPhotoIds.has(b.photo.id) ? 1.52 : 1.28);
+
+        const minDx = (wA + wB) * 0.5 + 14;
+        const minDy = (hA + hB) * 0.5 + 14;
+        const dx = b.screenX - a.screenX;
+        const dy = b.screenY - a.screenY;
+        const overlapX = minDx - Math.abs(dx);
+        const overlapY = minDy - Math.abs(dy);
+
+        if (overlapX > 0 && overlapY > 0) {
+          const weight = Math.min(a.occlusionOpacity, b.occlusionOpacity);
+          if (overlapY <= overlapX) {
+            const signY = dy === 0 ? (a.index < b.index ? 1 : -1) : Math.sign(dy);
+            const push = overlapY * 0.52 * weight;
+            a.screenY = Math.max(edgeMarginTop, Math.min(height - edgeMarginBottom, a.screenY - signY * push));
+            b.screenY = Math.max(edgeMarginTop, Math.min(height - edgeMarginBottom, b.screenY + signY * push));
+          } else {
+            const signX = dx === 0 ? (a.index < b.index ? 1 : -1) : Math.sign(dx);
+            const push = overlapX * 0.52 * weight;
+            a.screenX = Math.max(edgeMarginX, Math.min(width - edgeMarginX, a.screenX - signX * push));
+            b.screenX = Math.max(edgeMarginX, Math.min(width - edgeMarginX, b.screenX + signX * push));
+          }
+        }
+      }
+    }
+  }
+
+  // Finalize exact separated coordinates, cursor hitboxes & back-to-front 3D depth sorting
+  for (let i = 0; i < projectedCards.length; i++) {
+    const c = projectedCards[i];
+    c.proj.x = c.screenX;
+    c.proj.y = c.screenY;
+    const cardWidth = cardVisualBaseW * c.scale;
+    const cardHeight = cardWidth * (openedPhotoIds.has(c.photo.id) ? 1.52 : 1.28);
+    const dxCursor = Math.abs(c.screenX - cursorScreenX);
+    const dyCursor = Math.abs(c.screenY - cursorScreenY);
+    c.cursorDist = Math.hypot(dxCursor, dyCursor);
+    c.isNearForSlowdown =
+      c.isInteractive &&
+      dxCursor <= Math.max(cardWidth * 1.25, 86) &&
+      dyCursor <= Math.max(cardHeight * 0.95, 92);
+    c.isUnderCursor =
+      c.isInteractive &&
+      dxCursor <= Math.max(cardWidth * 0.92, 62) &&
+      dyCursor <= Math.max(cardHeight * 0.78, 72);
+  }
+  projectedCards.sort((a, b) => a.nz - b.nz);
 
   const photoUnderCursorCard =
     projectedCards

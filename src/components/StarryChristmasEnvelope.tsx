@@ -279,7 +279,7 @@ export const StarryChristmasEnvelope: React.FC<EnvelopeProps> = React.memo(
 
     if (!isOpened) {
       return (
-        <div className={`relative w-[78px] sm:w-[92px] ${className}`}>
+        <div className={`relative w-[74px] sm:w-[88px] ${className}`}>
           {/* Soft Christmas Starry Halo behind the envelope */}
           <div
             className="pointer-events-none absolute -inset-3 -z-10 rounded-full blur-xl transition-opacity duration-200"
@@ -386,7 +386,7 @@ export const StarryChristmasEnvelope: React.FC<EnvelopeProps> = React.memo(
 
     // OPENED ENVELOPE: Crimson-lined open scalloped flap + real Polaroid photo(s) peeking out of the starry pocket!
     return (
-      <div className={`relative w-[78px] sm:w-[92px] ${className}`}>
+      <div className={`relative w-[74px] sm:w-[88px] ${className}`}>
         {/* Warm golden ambient starlight glow */}
         <div
           className="pointer-events-none absolute -inset-2.5 -z-10 rounded-full blur-xl transition-opacity duration-200"
