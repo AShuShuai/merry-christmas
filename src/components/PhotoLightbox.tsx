@@ -118,7 +118,11 @@ export const PhotoLightbox: React.FC<Props> = ({
   const isMultiPhoto = slides.length > 1;
   const [activeIndex, setActiveIndex] = useState(0);
   const [slideAnimKey, setSlideAnimKey] = useState(0);
+  const activeIndexRef = useRef(0);
+  activeIndexRef.current = activeIndex;
   const currentSlide = slides[Math.min(activeIndex, Math.max(0, slides.length - 1))];
+  const isFirstSlide = activeIndex <= 0;
+  const isLastSlide = isMultiPhoto && activeIndex >= slides.length - 1;
 
   const hasAnyCaptionInDeck = useMemo(
     () =>
@@ -153,6 +157,7 @@ export const PhotoLightbox: React.FC<Props> = ({
   const closeStartedRef = useRef(false);
   const lastCloseRequestRef = useRef(closeRequest);
   const lastNavSeqRef = useRef(navRequest?.seq ?? 0);
+  const handleCloseRef = useRef<() => void>(() => {});
   const pointerSwipeStartXRef = useRef<number | null>(null);
   const dimsRef = useRef(dims);
   dimsRef.current = dims;
@@ -173,7 +178,19 @@ export const PhotoLightbox: React.FC<Props> = ({
   const stepSlide = useCallback(
     (delta: -1 | 1) => {
       if (slides.length <= 1) return;
-      setActiveIndex((prev) => (prev + delta + slides.length) % slides.length);
+      const cur = activeIndexRef.current;
+      if (delta === 1 && cur >= slides.length - 1) {
+        // Advancing past the final slide automatically closes the gift packet back into the orbit!
+        chimeAudio.playChime(784, 0.12);
+        handleCloseRef.current();
+        return;
+      }
+      if (delta === -1 && cur <= 0) {
+        return;
+      }
+      chimeAudio.playChime(delta === 1 ? 1174.66 : 987.77, 0.09);
+      const next = Math.max(0, Math.min(slides.length - 1, cur + delta));
+      setActiveIndex(next);
       setSlideAnimKey((k) => k + 1);
     },
     [slides.length]
@@ -596,6 +613,7 @@ export const PhotoLightbox: React.FC<Props> = ({
     setIsPresented(false);
     runAnimation(true);
   }, [photo, onCloseStart, runAnimation]);
+  handleCloseRef.current = handleClose;
 
   useEffect(() => {
     if (lastCloseRequestRef.current === closeRequest) return;
@@ -610,10 +628,8 @@ export const PhotoLightbox: React.FC<Props> = ({
       if (event.key === 'Escape') {
         handleClose();
       } else if (isMultiPhoto && event.key === 'ArrowRight') {
-        chimeAudio.playChime(1174.66, 0.09);
         stepSlide(1);
       } else if (isMultiPhoto && event.key === 'ArrowLeft') {
-        chimeAudio.playChime(987.77, 0.09);
         stepSlide(-1);
       }
     };
@@ -624,7 +640,7 @@ export const PhotoLightbox: React.FC<Props> = ({
   if (!photo || !currentSlide) return null;
 
   const giftStyle = getSecretGiftStyle(packetVariant);
-  const handHoverPrev = isMultiPhoto && isPresented && !isClosing && hasHand && handCursorX < 0.34;
+  const handHoverPrev = isMultiPhoto && !isFirstSlide && isPresented && !isClosing && hasHand && handCursorX < 0.34;
   const handHoverNext = isMultiPhoto && isPresented && !isClosing && hasHand && handCursorX > 0.66;
 
   return (
@@ -786,10 +802,8 @@ export const PhotoLightbox: React.FC<Props> = ({
           pointerSwipeStartXRef.current = null;
           if (Math.abs(dx) >= 48) {
             if (dx < 0) {
-              chimeAudio.playChime(1174.66, 0.09);
               stepSlide(1);
             } else {
-              chimeAudio.playChime(987.77, 0.09);
               stepSlide(-1);
             }
           }
@@ -875,35 +889,38 @@ export const PhotoLightbox: React.FC<Props> = ({
             {/* Multi-Photo Left / Right Navigation Arrows (clickable + highlighted by hand cursor!) */}
             {isMultiPhoto && isPresented && !isClosing && (
               <>
+                {!isFirstSlide && (
+                  <button
+                    type="button"
+                    onClick={() => stepSlide(-1)}
+                    aria-label="Foto precedente"
+                    className={`absolute left-2.5 top-1/2 z-30 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md shadow-lg transition-all duration-150 ${
+                      handHoverPrev
+                        ? 'scale-110 border-amber-200 bg-amber-300/35 text-amber-50 shadow-[0_0_20px_rgba(251,191,36,0.65)]'
+                        : 'border-amber-200/40 bg-black/50 text-amber-100 hover:scale-105 hover:border-amber-200 hover:bg-amber-200 hover:text-slate-950'
+                    }`}
+                  >
+                    <span aria-hidden="true" className="text-2xl leading-none font-light -ml-0.5">‹</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => {
-                    chimeAudio.playChime(987.77, 0.09);
-                    stepSlide(-1);
-                  }}
-                  aria-label="Foto precedente"
-                  className={`absolute left-2.5 top-1/2 z-30 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md shadow-lg transition-all duration-150 ${
-                    handHoverPrev
-                      ? 'scale-110 border-amber-200 bg-amber-300/35 text-amber-50 shadow-[0_0_20px_rgba(251,191,36,0.65)]'
-                      : 'border-amber-200/40 bg-black/50 text-amber-100 hover:scale-105 hover:border-amber-200 hover:bg-amber-200 hover:text-slate-950'
-                  }`}
-                >
-                  <span aria-hidden="true" className="text-2xl leading-none font-light -ml-0.5">‹</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    chimeAudio.playChime(1174.66, 0.09);
-                    stepSlide(1);
-                  }}
-                  aria-label="Foto successiva"
+                  onClick={() => stepSlide(1)}
+                  aria-label={isLastSlide ? 'Chiudi pacchetto' : 'Foto successiva'}
+                  title={isLastSlide ? 'Chiudi' : 'Foto successiva'}
                   className={`absolute right-2.5 top-1/2 z-30 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md shadow-lg transition-all duration-150 ${
                     handHoverNext
-                      ? 'scale-110 border-amber-200 bg-amber-300/35 text-amber-50 shadow-[0_0_20px_rgba(251,191,36,0.65)]'
+                      ? 'scale-110 border-amber-200 bg-amber-300/45 text-amber-50 shadow-[0_0_22px_rgba(251,191,36,0.75)]'
+                      : isLastSlide
+                      ? 'border-amber-300/75 bg-amber-400/25 text-amber-100 shadow-[0_0_16px_rgba(251,191,36,0.35)] hover:scale-105 hover:border-amber-200 hover:bg-amber-200 hover:text-slate-950'
                       : 'border-amber-200/40 bg-black/50 text-amber-100 hover:scale-105 hover:border-amber-200 hover:bg-amber-200 hover:text-slate-950'
                   }`}
                 >
-                  <span aria-hidden="true" className="text-2xl leading-none font-light ml-0.5">›</span>
+                  {isLastSlide ? (
+                    <span aria-hidden="true" className="text-lg leading-none font-semibold">✓</span>
+                  ) : (
+                    <span aria-hidden="true" className="text-2xl leading-none font-light ml-0.5">›</span>
+                  )}
                 </button>
               </>
             )}

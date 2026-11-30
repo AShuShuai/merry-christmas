@@ -291,12 +291,10 @@ export const App: React.FC = () => {
       if (!photoOpenRef.current || closeRequestedRef.current) return;
       if (selectedPhotoSlideCountRef.current > 1) {
         if (cursorX < 0.34) {
-          chimeAudio.playChime(987.77, 0.11);
           setPhotoNavRequest((prev) => ({ dir: -1, seq: prev.seq + 1 }));
           return;
         }
         if (cursorX > 0.66) {
-          chimeAudio.playChime(1174.66, 0.11);
           setPhotoNavRequest((prev) => ({ dir: 1, seq: prev.seq + 1 }));
           return;
         }

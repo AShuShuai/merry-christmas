@@ -30,11 +30,12 @@ export const DEFAULT_PHOTOS: MemoryPhoto[] = [
   {
     id: 'alex-pack-1',
     url: '/photos/alex-01.jpg',
-    title: 'il nostro ritornooo 🫶🏻',
+    title: 'Il nostro ritornooo 🫶🏻',
+    author: '舒嘉栋',
     slides: [
       {
         url: '/photos/alex-01.jpg',
-        title: 'il nostro ritornooo 🫶🏻',
+        title: 'Il nostro ritornooo 🫶🏻',
       },
       {
         url: '/photos/alex-02.jpg',
