@@ -191,6 +191,16 @@ const RAW_DEFAULT_PHOTOS: Array<Omit<MemoryPhoto, 'angle'>> = [
     y: -0.6,
     radius: 6.8,
   },
+  {
+    id: 'special-world-1',
+    url: '/photos/special-world-01.jpg',
+    title: 'You&Me',
+    author: '舒嘉栋',
+    cinemaTitle: '给不了你全世界，但我的世界可以全部给你',
+    cinemaSubtitle: 'Non posso darti il mondo intero, ma posso darti tutto il mio mondo',
+    y: 0.7,
+    radius: 6.5,
+  },
 ];
 
 export const DEFAULT_PHOTOS: MemoryPhoto[] = RAW_DEFAULT_PHOTOS.map((photo, index, list) => ({
