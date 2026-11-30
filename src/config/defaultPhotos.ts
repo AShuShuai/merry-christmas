@@ -117,6 +117,7 @@ const RAW_DEFAULT_PHOTOS: Array<Omit<MemoryPhoto, 'angle'>> = [
     id: 'special-date-1',
     url: '/photos/special-01.jpg',
     title: 'Finora, la foto più bella che ho scattato nella mia vita',
+    author: '舒嘉栋',
     cinemaTitle: 'I was lucky enough to meet you, just in tune',
     slides: [
       {

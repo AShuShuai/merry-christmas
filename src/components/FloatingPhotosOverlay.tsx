@@ -5,6 +5,53 @@ import { chimeAudio } from '../utils/audio';
 
 const TAU = Math.PI * 2;
 
+interface ChristmasStarSpec {
+  xPct: number;
+  yPct: number;
+  size: number;
+  color: string;
+  glow: string;
+  isFourPoint: boolean;
+  durationSec: number;
+  delaySec: number;
+}
+
+// Deterministic Christmas Starry Sky (圣诞星空) stars framing the outer sky while keeping Chiara's portrait crystal clear!
+const CHRISTMAS_STARS: ChristmasStarSpec[] = (() => {
+  const palette = [
+    { color: '#FDE68A', glow: 'rgba(253, 224, 71, 0.85)' }, // Champagne gold
+    { color: '#FDE68A', glow: 'rgba(251, 191, 36, 0.82)' }, // Warm starlight gold
+    { color: '#FFFBEB', glow: 'rgba(255, 251, 235, 0.9)' }, // Snow starlight white
+    { color: '#FDA4AF', glow: 'rgba(244, 63, 94, 0.78)' },  // Christmas ruby rose
+    { color: '#6EE7B7', glow: 'rgba(16, 185, 129, 0.76)' }, // Holly pine emerald
+  ];
+  const stars: ChristmasStarSpec[] = [];
+  for (let i = 0; i < 88 && stars.length < 52; i++) {
+    const h1 = (((Math.sin(i * 127.1 + 3.1) * 43758.5453) % 1) + 1) % 1;
+    const h2 = (((Math.sin(i * 269.5 + 7.7) * 29481.2341) % 1) + 1) % 1;
+    const h3 = (((Math.sin(i * 419.2 + 1.9) * 18394.8123) % 1) + 1) % 1;
+    const xPct = 3 + h1 * 94;
+    const yPct = 4 + h2 * 90;
+    // Keep Chiara's central portrait ellipse uncluttered
+    const dx = (xPct - 50) / 22;
+    const dy = (yPct - 47) / 31;
+    if (dx * dx + dy * dy < 1.0) continue;
+    const swatch = palette[i % palette.length];
+    const isFourPoint = i % 4 === 0;
+    stars.push({
+      xPct,
+      yPct,
+      size: isFourPoint ? 8 + Math.round(h3 * 5) : 2 + h3 * 2.4,
+      color: swatch.color,
+      glow: swatch.glow,
+      isFourPoint,
+      durationSec: 2.6 + h3 * 3.1,
+      delaySec: h1 * 3.8,
+    });
+  }
+  return stars;
+})();
+
 interface OrbitMeta {
   baseAngle: number;
   radiusMult: number;
@@ -341,9 +388,9 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     photoIdsRef.current = photoIds;
   }
 
-  // Refined, jewel-like miniature proportions so orbiting gifts/cards frame Chiara gracefully without feeling bulky!
+  // Refined, jewel-like miniature proportions floating across a spacious Christmas Starry Sky (圣诞星空) around Chiara!
   const cardVisualBaseW = width < 640 ? 78 : 92;
-  const baseRadiusX = Math.min(width * 0.40, Math.max(168, width * 0.36));
+  const baseRadiusX = Math.min(width * 0.44, Math.max(195, width * 0.41));
 
   const projectedCards = photos
     .map((photo, index) => {
@@ -361,17 +408,15 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       const effRadiusX = baseRadiusX * meta.radiusMult;
       const screenX = width / 2 + nx * effRadiusX;
 
-      // Gently tilted 3D Saturn-ring ellipse:
-      // - Front cards glide slightly lower (framing Chiara without blocking her eyes!)
-      // - Side cards float at ergonomic hand height
-      // - Back cards rise softly behind her hair as they fade away!
+      // Expansive 3D starry-constellation sky tiers:
+      // Spreads 14+ packets across upper, mid, and lower starry sky without crowding Chiara's face!
       const bobY = Math.sin(orbitTime * 0.85 + meta.phase) * 8;
       const rawY =
-        height * 0.47 +
-        meta.heightTier * height * 0.16 +
-        nz * height * 0.11 +
+        height * 0.48 +
+        meta.heightTier * height * 0.24 +
+        nz * height * 0.10 +
         bobY;
-      const screenY = Math.max(height * 0.15, Math.min(height * 0.77, rawY));
+      const screenY = Math.max(height * 0.12, Math.min(height * 0.84, rawY));
 
       // Per-card staggered entrance bloom swiftly right after Chiara's portrait appears!
       const cardRawEntrance =
@@ -606,12 +651,153 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   if (width === 0 || height === 0) return null;
 
   const isHoveringAnyPhoto = Boolean(photosReady && !isPhotoOpen && photoUnderCursor);
+  const starrySkyOpacity = introProgress < 1 ? 0 : clamp01(photoVisibility);
+
+  // Build dynamic 3D Christmas Constellation lines linking neighboring visible packets around Chiara!
+  const constellationLinks: Array<{
+    key: string;
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+    mx: number;
+    my: number;
+    opacity: number;
+    color: string;
+  }> = [];
+  if (starrySkyOpacity > 0.02 && projectedCards.length > 1) {
+    const linePalette = ['#FDE68A', '#FDA4AF', '#6EE7B7', '#FEF08A'];
+    for (let i = 0; i < projectedCards.length; i++) {
+      const a = projectedCards[i];
+      const b = projectedCards[(i + 1) % projectedCards.length];
+      if (!a || !b) continue;
+      if ((isPhotoOpen && a.photo.id === selectedPhotoId) || (isPhotoOpen && b.photo.id === selectedPhotoId)) {
+        continue;
+      }
+      const visA = a.cardEntrance * a.occlusionOpacity;
+      const visB = b.cardEntrance * b.occlusionOpacity;
+      const pairVis = Math.min(visA, visB);
+      if (pairVis < 0.22) continue;
+      // Avoid long lines cutting across the middle of Chiara's portrait
+      const dist = Math.hypot(b.screenX - a.screenX, b.screenY - a.screenY);
+      if (dist > width * 0.46) continue;
+      const mx = (a.screenX + b.screenX) * 0.5;
+      const my = (a.screenY + b.screenY) * 0.5;
+      const dxCenter = (mx - width * 0.5) / (width * 0.17);
+      const dyCenter = (my - height * 0.47) / (height * 0.28);
+      const centerFade = clamp01((dxCenter * dxCenter + dyCenter * dyCenter - 0.55) / 0.75);
+      const lineOpacity = pairVis * (0.14 + 0.26 * centerFade);
+      if (lineOpacity < 0.04) continue;
+      constellationLinks.push({
+        key: `${a.photo.id}-${b.photo.id}`,
+        x1: a.screenX,
+        y1: a.screenY,
+        x2: b.screenX,
+        y2: b.screenY,
+        mx,
+        my,
+        opacity: lineOpacity,
+        color: linePalette[i % linePalette.length],
+      });
+    }
+  }
 
   return (
     <div
       className="absolute inset-0 pointer-events-none overflow-hidden select-none"
       style={{ perspective: '1200px' }}
     >
+      {/* CHRISTMAS STARRY SKY (圣诞星空): Soft festive nebulae + twinkling Christmas stars + live 3D constellation lines! */}
+      {starrySkyOpacity > 0.01 && (
+        <div
+          className="pointer-events-none absolute inset-0 z-[8]"
+          style={{ opacity: Number(starrySkyOpacity.toFixed(3)), willChange: 'opacity' }}
+        >
+          {/* Soft Christmas-colored starry nebulae framing the portrait (crimson, pine emerald & champagne gold) */}
+          <div
+            className="absolute -left-[8%] top-[2%] h-[58%] w-[46%] rounded-full blur-3xl"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(190, 18, 60, 0.22) 0%, rgba(159, 18, 57, 0.08) 46%, rgba(0, 0, 0, 0) 74%)',
+            }}
+          />
+          <div
+            className="absolute -right-[8%] bottom-[4%] h-[58%] w-[46%] rounded-full blur-3xl"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(5, 150, 105, 0.20) 0%, rgba(4, 120, 87, 0.07) 46%, rgba(0, 0, 0, 0) 74%)',
+            }}
+          />
+          <div
+            className="absolute left-[22%] -top-[10%] h-[42%] w-[56%] rounded-full blur-3xl"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(251, 191, 36, 0.14) 0%, rgba(245, 158, 11, 0.04) 52%, rgba(0, 0, 0, 0) 78%)',
+            }}
+          />
+
+          {/* Twinkling Christmas Starfield (gold, snow-white, ruby & pine emerald stars) */}
+          {CHRISTMAS_STARS.map((star, idx) =>
+            star.isFourPoint ? (
+              <span
+                key={`xstar-${idx}`}
+                className="absolute leading-none animate-christmas-star"
+                style={{
+                  left: `${star.xPct.toFixed(2)}%`,
+                  top: `${star.yPct.toFixed(2)}%`,
+                  fontSize: `${star.size}px`,
+                  color: star.color,
+                  textShadow: `0 0 10px ${star.glow}, 0 0 18px ${star.glow}`,
+                  animationDuration: `${star.durationSec.toFixed(2)}s`,
+                  animationDelay: `${star.delaySec.toFixed(2)}s`,
+                }}
+              >
+                ✦
+              </span>
+            ) : (
+              <span
+                key={`xstar-${idx}`}
+                className="absolute rounded-full animate-christmas-star"
+                style={{
+                  left: `${star.xPct.toFixed(2)}%`,
+                  top: `${star.yPct.toFixed(2)}%`,
+                  width: `${star.size.toFixed(1)}px`,
+                  height: `${star.size.toFixed(1)}px`,
+                  backgroundColor: star.color,
+                  boxShadow: `0 0 8px ${star.glow}, 0 0 14px ${star.glow}`,
+                  animationDuration: `${star.durationSec.toFixed(2)}s`,
+                  animationDelay: `${star.delaySec.toFixed(2)}s`,
+                }}
+              />
+            )
+          )}
+
+          {/* Live Rotating 3D Christmas Constellation Threads linking orbiting gift packets */}
+          <svg
+            width={width}
+            height={height}
+            viewBox={`0 0 ${width} ${height}`}
+            className="absolute inset-0 h-full w-full overflow-visible"
+          >
+            {constellationLinks.map((link) => (
+              <g key={link.key} opacity={Number(link.opacity.toFixed(3))}>
+                <line
+                  x1={link.x1.toFixed(1)}
+                  y1={link.y1.toFixed(1)}
+                  x2={link.x2.toFixed(1)}
+                  y2={link.y2.toFixed(1)}
+                  stroke={link.color}
+                  strokeWidth="1.05"
+                  strokeDasharray="2.5 5.5"
+                  strokeLinecap="round"
+                />
+                <circle cx={link.mx.toFixed(1)} cy={link.my.toFixed(1)} r="1.6" fill={link.color} />
+              </g>
+            ))}
+          </svg>
+        </div>
+      )}
+
       {/* Subtle Golden Edge Indicator when holding open palm at far left/right edge */}
       {photosReady && !isPhotoOpen && frameState.activeEdgeSpinDir !== 0 && (
         <div
@@ -840,8 +1026,19 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                 }}
               >
                 {!isOpened ? (
-                  /* UNOPENED: Couture Sealed Secret Christmas Gift Packet */
+                  /* UNOPENED: Luminous Christmas Starry-Night Gift Packet */
                   <div className="relative w-[78px] sm:w-[92px] pt-2">
+                    {/* Soft Christmas Star Halo pulsing behind each packet in its festive hue */}
+                    <div
+                      className="pointer-events-none absolute -inset-3 -z-10 rounded-full blur-xl transition-opacity duration-200"
+                      style={{
+                        background: `radial-gradient(circle, ${
+                          isSpecialPacket ? 'rgba(253, 224, 71, 0.56)' : giftStyle.glowRgba
+                        } 0%, rgba(0, 0, 0, 0) 72%)`,
+                        opacity: isHoveredByHand ? 1 : isSpecialPacket ? 0.85 : 0.62,
+                      }}
+                    />
+
                     {/* Subtle layered peek behind multi-photo gift packets */}
                     {slideCount > 1 && (
                       <div
@@ -885,14 +1082,20 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                         isHoveredByHand
                           ? 'border-amber-200 ring-amber-200/55 shadow-[0_14px_34px_rgba(0,0,0,0.8),0_0_28px_rgba(251,191,36,0.82)]'
                           : isSpecialPacket
-                          ? 'border-amber-200/90 ring-amber-200/45 shadow-[0_12px_30px_rgba(0,0,0,0.75),0_0_24px_rgba(251,191,36,0.52)] group-hover:border-amber-100 group-hover:shadow-[0_16px_36px_rgba(0,0,0,0.82),0_0_32px_rgba(251,191,36,0.78)]'
-                          : 'ring-white/10 shadow-[0_12px_28px_rgba(0,0,0,0.72),0_0_16px_rgba(251,191,36,0.18)] group-hover:border-amber-200 group-hover:shadow-[0_16px_34px_rgba(0,0,0,0.8),0_0_24px_rgba(251,191,36,0.62)]'
+                          ? 'border-amber-200/90 ring-amber-200/45 shadow-[0_12px_30px_rgba(0,0,0,0.75),0_0_26px_rgba(251,191,36,0.58)] group-hover:border-amber-100 group-hover:shadow-[0_16px_36px_rgba(0,0,0,0.82),0_0_32px_rgba(251,191,36,0.78)]'
+                          : 'ring-white/15 shadow-[0_12px_28px_rgba(0,0,0,0.72),0_0_20px_rgba(251,191,36,0.24)] group-hover:border-amber-200 group-hover:shadow-[0_16px_34px_rgba(0,0,0,0.8),0_0_24px_rgba(251,191,36,0.62)]'
                       }`}
                       style={{
                         background: giftStyle.bodyGradient,
                         borderColor: isHoveredByHand || isSpecialPacket ? '#fde68a' : giftStyle.borderColor,
                       }}
                     >
+                      {/* Delicate starry-night pinpoint sparkles dusted across the Christmas velvet wrap */}
+                      <span className="pointer-events-none absolute left-2 top-5 h-[2px] w-[2px] rounded-full bg-amber-100/90 shadow-[0_0_4px_#fde68a]" />
+                      <span className="pointer-events-none absolute right-2.5 top-6 h-[2px] w-[2px] rounded-full bg-white/85 shadow-[0_0_4px_#fff]" />
+                      <span className="pointer-events-none absolute left-3 bottom-7 h-[1.5px] w-[1.5px] rounded-full bg-amber-200/85 shadow-[0_0_4px_#fde68a]" />
+                      <span className="pointer-events-none absolute right-2 bottom-8 text-[6px] leading-none text-amber-200/80">✦</span>
+
                       {/* Top gift lid seam & specular reflection */}
                       <div
                         className="pointer-events-none absolute inset-x-0 top-0 h-[17px] border-b border-black/35"

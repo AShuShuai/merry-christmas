@@ -249,6 +249,24 @@ body,
   animation: slideSheenSweep 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes christmasStarTwinkle {
+  0%,
+  100% {
+    opacity: 0.24;
+    transform: scale(0.76);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+}
+
+.animate-christmas-star {
+  animation-name: christmasStarTwinkle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-out,
   .animate-scale-down,
@@ -259,7 +277,8 @@ body,
   .animate-polaroid-rise-next,
   .animate-polaroid-fly-in-prev,
   .animate-polaroid-tuck-prev,
-  .animate-slide-sheen {
+  .animate-slide-sheen,
+  .animate-christmas-star {
     animation-duration: 0.01ms;
   }
 }
