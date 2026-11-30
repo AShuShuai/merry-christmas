@@ -148,9 +148,9 @@ export const PhotoLightbox: React.FC<Props> = ({
   const isCinemaCjk = useMemo(() => /[\u4e00-\u9fff]/.test(cinemaTitle), [cinemaTitle]);
   const cinemaWords = useMemo(() => {
     if (!cinemaTitle) return [];
-    // Split CJK titles character-by-character so Chinese cinema quotes flow poetically!
-    if (/[\u4e00-\u9fff]/.test(cinemaTitle) && !/\s/.test(cinemaTitle)) {
-      return Array.from(cinemaTitle);
+    // Split CJK titles character-by-character while keeping emojis/Latin tokens intact!
+    if (/[\u4e00-\u9fff]/.test(cinemaTitle)) {
+      return cinemaTitle.match(/[\u4e00-\u9fff]|[^\s\u4e00-\u9fff]+/gu) ?? [cinemaTitle];
     }
     return cinemaTitle.split(/\s+/);
   }, [cinemaTitle]);

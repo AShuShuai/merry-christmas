@@ -32,6 +32,8 @@ export const DEFAULT_PHOTOS: MemoryPhoto[] = [
     url: '/photos/alex-01.jpg',
     title: 'Il nostro ritornooo 🫶🏻',
     author: '舒嘉栋',
+    cinemaTitle: '请让我继续感知快乐 ❤️',
+    cinemaSubtitle: 'Lasciami continuare a sentire la felicità',
     slides: [
       {
         url: '/photos/alex-01.jpg',
