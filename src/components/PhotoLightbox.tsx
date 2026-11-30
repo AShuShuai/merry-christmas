@@ -55,19 +55,19 @@ function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
-function getPolaroidShowcaseDimensions(): { width: number; height: number } {
+function getPolaroidShowcaseDimensions(hasCaption: boolean): { width: number; height: number } {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const maxW = Math.min(540, vw - 40);
-  const maxH = Math.min(600, vh - 68);
-  const chinHeight = vw < 640 ? 84 : 96;
+  const maxH = Math.min(680, vh - 56);
+  const chinHeight = hasCaption ? (vw < 640 ? 108 : 118) : 14;
   let width = maxW;
-  let height = Math.round((width - 28) * 0.74 + chinHeight + 28);
+  let height = Math.round((width - 28) * 0.92 + chinHeight + 28);
   if (height > maxH) {
     height = maxH;
-    width = Math.max(250, Math.round((height - chinHeight - 28) / 0.74 + 28));
+    width = Math.max(260, Math.round((height - chinHeight - 28) / 0.92 + 28));
   }
-  return { width: Math.max(250, width), height: Math.max(250, height) };
+  return { width: Math.max(260, width), height: Math.max(260, height) };
 }
 
 export const PhotoLightbox: React.FC<Props> = ({
@@ -88,8 +88,13 @@ export const PhotoLightbox: React.FC<Props> = ({
       : OPEN_DURATION_MS;
   const closeDuration = prefersReducedMotion ? 1 : CLOSE_DURATION_MS;
 
+  const hasCaptionContent = Boolean(
+    photo &&
+      (photo.title?.trim() || photo.subtitle?.trim() || photo.author?.trim())
+  );
+
   const [dims, setDims] = useState<{ width: number; height: number }>(() =>
-    getPolaroidShowcaseDimensions()
+    getPolaroidShowcaseDimensions(hasCaptionContent)
   );
   const [isPresented, setIsPresented] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -117,10 +122,11 @@ export const PhotoLightbox: React.FC<Props> = ({
   const idleOffsetRef = useRef({ dy: 0, rotZ: 0, rotY: 0 });
 
   useEffect(() => {
-    const onResize = () => setDims(getPolaroidShowcaseDimensions());
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
+    const updateDims = () => setDims(getPolaroidShowcaseDimensions(hasCaptionContent));
+    updateDims();
+    window.addEventListener('resize', updateDims);
+    return () => window.removeEventListener('resize', updateDims);
+  }, [hasCaptionContent]);
 
   // Standard direct 720° 3D Polaroid flip (used for already-opened photos AND all close flights!)
   const applyPolaroidTransform = useCallback(
@@ -700,15 +706,23 @@ export const PhotoLightbox: React.FC<Props> = ({
             style={{ opacity: 0, willChange: 'transform, opacity' }}
           />
 
-          {/* Crisp Polaroid Photo Viewport */}
-          <div className="relative flex-1 w-full overflow-hidden rounded-[15px] border border-amber-100/20 bg-black/90 shadow-inner">
+          {/* Crisp Polaroid Photo Viewport (full-frame object-contain + color-matched ambient blur for portrait/landscape!) */}
+          <div className="relative flex-1 w-full overflow-hidden rounded-[15px] border border-amber-100/20 bg-black/95 shadow-inner flex items-center justify-center">
+            {/* Soft ambient edge fill so vertical photos never look boxed by harsh black bars */}
             <img
               src={photo.url}
-              alt={photo.title}
-              className="h-full w-full object-cover select-none"
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-35 select-none"
               draggable={false}
             />
-            <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_36px_rgba(0,0,0,0.34)]" />
+            <img
+              src={photo.url}
+              alt={photo.title || photo.author || 'Foto ricordo'}
+              className="relative z-10 h-full w-full object-contain select-none drop-shadow-[0_8px_24px_rgba(0,0,0,0.55)]"
+              draggable={false}
+            />
+            <div className="pointer-events-none absolute inset-0 z-10 shadow-[inset_0_0_36px_rgba(0,0,0,0.34)]" />
 
             {/* Sleek Floating Close Button */}
             <button
@@ -724,26 +738,39 @@ export const PhotoLightbox: React.FC<Props> = ({
             </button>
           </div>
 
-          {/* Romantic Polaroid Dedication Chin (Title + Subtitle) */}
-          <div
-            ref={captionRef}
-            className="flex items-end justify-between gap-3 px-2 pt-3.5 pb-0.5"
-            style={{ opacity: 0, willChange: 'opacity, transform' }}
-          >
-            <div className="min-w-0 flex-1 text-center">
-              <h3
-                className="truncate text-lg sm:text-[21px] font-medium italic tracking-wide text-amber-50 drop-shadow-[0_2px_10px_rgba(251,191,36,0.28)]"
-                style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
-              >
-                {photo.title || 'Ricordo di Natale'}
-              </h3>
-              {photo.subtitle && (
-                <p className="mt-0.5 truncate text-xs sm:text-[13px] italic tracking-wide text-amber-100/70">
-                  {photo.subtitle}
+          {/* Romantic Polaroid Dedication + Dedicated Signature ("Firma") Chin — omitted cleanly when blank! */}
+          {hasCaptionContent && (
+            <div
+              ref={captionRef}
+              className="flex flex-col px-2.5 pt-3.5 pb-1"
+              style={{ opacity: 0, willChange: 'opacity, transform' }}
+            >
+              {photo.title?.trim() && (
+                <h3
+                  className="text-center text-[15px] sm:text-[18px] leading-snug font-medium italic tracking-wide text-amber-50 drop-shadow-[0_2px_10px_rgba(251,191,36,0.28)]"
+                  style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                >
+                  “{photo.title.trim()}”
+                </h3>
+              )}
+              {photo.subtitle?.trim() && (
+                <p className="mt-1 text-center text-xs sm:text-[13px] leading-snug italic tracking-wide text-amber-100/70">
+                  {photo.subtitle.trim()}
                 </p>
               )}
+              {photo.author?.trim() && (
+                <div className="mt-2.5 flex items-center justify-end gap-2.5">
+                  <span className="h-px flex-1 bg-gradient-to-r from-transparent via-amber-200/25 to-amber-200/50" />
+                  <span
+                    className="shrink-0 text-sm sm:text-[15px] italic tracking-wider text-amber-200 drop-shadow-[0_0_12px_rgba(251,191,36,0.45)]"
+                    style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                  >
+                    ~ {photo.author.trim()}
+                  </span>
+                </div>
+              )}
             </div>
-          </div>
+          )}
         </div>
 
         {/* BACK FACE — Luxury Embossed Gold & Midnight Obsidian Reverse (visible during 360°/720° 3D flips!) */}

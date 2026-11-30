@@ -925,23 +925,29 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                     <div className="relative w-full aspect-[4/3] rounded-[8px] overflow-hidden border border-amber-100/20 bg-black/85 shadow-inner">
                       <img
                         src={photo.url}
-                        alt={photo.title}
-                        className="w-full h-full object-cover"
+                        alt={photo.title || photo.author || 'Foto ricordo'}
+                        className="w-full h-full object-cover object-[50%_22%]"
                         draggable={false}
                       />
                       <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.04] to-amber-100/[0.12]" />
                     </div>
 
-                    {/* Classic Polaroid Bottom Chin with Romantic Serif Title */}
-                    <div className="mt-1.5 flex items-center justify-center gap-0.5 px-0.5">
-                      <span className="text-[7px] text-amber-300/75">✦</span>
-                      <p
-                        className="truncate text-center text-[9px] italic tracking-wide text-amber-50/90"
-                        style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
-                      >
-                        {photo.title || 'Ricordo'}
-                      </p>
-                      <span className="text-[7px] text-amber-300/75">✦</span>
+                    {/* Classic Polaroid Bottom Chin (shows signature or title if present, clean star if blank!) */}
+                    <div className="mt-1.5 flex items-center justify-center gap-0.5 px-0.5 min-h-[14px]">
+                      {photo.author?.trim() || photo.title?.trim() ? (
+                        <>
+                          <span className="text-[7px] text-amber-300/75">✦</span>
+                          <p
+                            className="truncate text-center text-[9px] italic tracking-wide text-amber-50/90"
+                            style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                          >
+                            {photo.author?.trim() ? `~ ${photo.author.trim()}` : photo.title.trim()}
+                          </p>
+                          <span className="text-[7px] text-amber-300/75">✦</span>
+                        </>
+                      ) : (
+                        <span className="text-[8px] text-amber-300/60">✦</span>
+                      )}
                     </div>
                   </div>
                 )}

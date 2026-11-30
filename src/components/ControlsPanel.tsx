@@ -45,6 +45,7 @@ export const ControlsPanel = React.memo<Props>(({
   // New photo form state
   const [newTitle, setNewTitle] = useState<string>('');
   const [newSubtitle, setNewSubtitle] = useState<string>('');
+  const [newAuthor, setNewAuthor] = useState<string>('');
   const [newImgUrl, setNewImgUrl] = useState<string>('');
   const [portraitUploadError, setPortraitUploadError] = useState('');
 
@@ -112,8 +113,9 @@ export const ControlsPanel = React.memo<Props>(({
     const newPhoto: MemoryPhoto = {
       id: `photo-${Date.now()}`,
       url: newImgUrl,
-      title: newTitle.trim() || 'Ricordo Speciale ❤️',
-      subtitle: newSubtitle.trim() || 'Un momento magico insieme',
+      title: newTitle.trim(),
+      subtitle: newSubtitle.trim() || undefined,
+      author: newAuthor.trim() || undefined,
       angle: Math.random() * Math.PI * 2,
       y: (Math.random() - 0.5) * 8,
       radius: 6.0 + Math.random() * 2.0,
@@ -127,6 +129,7 @@ export const ControlsPanel = React.memo<Props>(({
 
     setNewTitle('');
     setNewSubtitle('');
+    setNewAuthor('');
     setNewImgUrl('');
   };
 
@@ -336,9 +339,9 @@ export const ControlsPanel = React.memo<Props>(({
                       className="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-white/15 text-white focus:outline-none focus:border-amber-300"
                     >
                       <option value="/chiara-portrait.jpg">Ritratto predefinito</option>
-                      {settings.photos.map((photo) => (
+                      {settings.photos.map((photo, index) => (
                         <option key={photo.id} value={photo.url}>
-                          {photo.title}
+                          {photo.title || (photo.author ? `Foto di ${photo.author}` : `Foto #${index + 1}`)}
                         </option>
                       ))}
                     </select>
@@ -414,23 +417,34 @@ export const ControlsPanel = React.memo<Props>(({
                   )}
 
                   <div>
-                    <label className="block text-[11px] text-white/70 mb-1">Titolo del Ricordo</label>
+                    <label className="block text-[11px] text-white/70 mb-1">Frase o Dedica (Opzionale)</label>
                     <input
                       type="text"
                       value={newTitle}
                       onChange={(e) => setNewTitle(e.target.value)}
-                      placeholder="es. Io e Chiara a Natale ❤️"
+                      placeholder="es. Buon Natale! (lascia vuoto per solo foto)"
                       className="w-full px-3 py-2 rounded-xl bg-white/[0.05] border border-white/15 text-white placeholder-white/30 focus:outline-none focus:border-cyan-400 text-xs"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] text-white/70 mb-1">Dedica o Sottotitolo (Opzionale)</label>
+                    <label className="block text-[11px] text-white/70 mb-1">Sottotitolo (Opzionale)</label>
                     <input
                       type="text"
                       value={newSubtitle}
                       onChange={(e) => setNewSubtitle(e.target.value)}
                       placeholder="es. Una serata indimenticabile..."
+                      className="w-full px-3 py-2 rounded-xl bg-white/[0.05] border border-white/15 text-white placeholder-white/30 focus:outline-none focus:border-cyan-400 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] text-white/70 mb-1">Firma (Chi l'ha scritta — Opzionale)</label>
+                    <input
+                      type="text"
+                      value={newAuthor}
+                      onChange={(e) => setNewAuthor(e.target.value)}
+                      placeholder="es. Erica"
                       className="w-full px-3 py-2 rounded-xl bg-white/[0.05] border border-white/15 text-white placeholder-white/30 focus:outline-none focus:border-cyan-400 text-xs"
                     />
                   </div>
@@ -459,7 +473,7 @@ export const ControlsPanel = React.memo<Props>(({
                   </div>
 
                   <div className="space-y-2">
-                    {settings.photos.map((photo) => (
+                    {settings.photos.map((photo, index) => (
                       <div
                         key={photo.id}
                         className="flex items-center justify-between p-2 rounded-xl bg-white/[0.03] border border-white/10 group hover:border-cyan-400/40 transition-all"
@@ -467,13 +481,17 @@ export const ControlsPanel = React.memo<Props>(({
                         <div className="flex items-center gap-2.5 min-w-0">
                           <img
                             src={photo.url}
-                            alt={photo.title}
+                            alt={photo.title || `Foto #${index + 1}`}
                             className="w-10 h-10 rounded-lg object-cover border border-white/20"
                           />
                           <div className="min-w-0">
-                            <div className="font-semibold text-white text-[11px] truncate">{photo.title}</div>
-                            {photo.subtitle && (
-                              <div className="text-[10px] text-white/50 truncate italic">{photo.subtitle}</div>
+                            <div className="font-semibold text-white text-[11px] truncate">
+                              {photo.title || <span className="italic text-white/45">Solo foto #{index + 1}</span>}
+                            </div>
+                            {(photo.author || photo.subtitle) && (
+                              <div className="text-[10px] text-amber-200/80 truncate italic">
+                                {photo.author ? `~ ${photo.author}` : photo.subtitle}
+                              </div>
                             )}
                           </div>
                         </div>

@@ -34,6 +34,7 @@ export interface MemoryPhoto {
   url: string;
   title: string;
   subtitle?: string;
+  author?: string;
   angle: number;
   y: number;
   radius: number;
