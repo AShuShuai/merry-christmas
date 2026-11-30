@@ -29,12 +29,21 @@ export interface Theme {
 export type GreetingFont = 'cursive' | 'serif' | 'cinzel';
 export type PortraitLoadStatus = 'loading' | 'ready' | 'error';
 
+export interface MemoryPhotoSlide {
+  url: string;
+  title?: string;
+  subtitle?: string;
+  author?: string;
+}
+
 export interface MemoryPhoto {
   id: string;
   url: string;
   title: string;
   subtitle?: string;
   author?: string;
+  /** Optional multi-photo album slides inside this single gift packet */
+  slides?: MemoryPhotoSlide[];
   angle: number;
   y: number;
   radius: number;

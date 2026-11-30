@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MemoryPhoto, PhotoTransitionOrigin } from '../types';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MemoryPhoto, MemoryPhotoSlide, PhotoTransitionOrigin } from '../types';
 import { getSecretGiftStyle } from '../config/giftStyles';
 import { chimeAudio } from '../utils/audio';
 
@@ -8,6 +8,9 @@ interface Props {
   origin?: PhotoTransitionOrigin;
   getCurrentOrigin: () => PhotoTransitionOrigin | undefined;
   closeRequest: number;
+  navRequest?: { dir: -1 | 1; seq: number };
+  hasHand?: boolean;
+  handCursorX?: number;
   isFirstOpen?: boolean;
   packetVariant?: number;
   onCloseStart: () => void;
@@ -75,6 +78,9 @@ export const PhotoLightbox: React.FC<Props> = ({
   origin,
   getCurrentOrigin,
   closeRequest,
+  navRequest,
+  hasHand = false,
+  handCursorX = 0.5,
   isFirstOpen = false,
   packetVariant = 0,
   onCloseStart,
@@ -88,13 +94,44 @@ export const PhotoLightbox: React.FC<Props> = ({
       : OPEN_DURATION_MS;
   const closeDuration = prefersReducedMotion ? 1 : CLOSE_DURATION_MS;
 
-  const hasCaptionContent = Boolean(
-    photo &&
-      (photo.title?.trim() || photo.subtitle?.trim() || photo.author?.trim())
+  // Build normalized slide deck for this packet (supports 1 photo OR N photos inside the same gift!)
+  const slides: MemoryPhotoSlide[] = useMemo(() => {
+    if (!photo) return [];
+    if (photo.slides && photo.slides.length > 0) {
+      return photo.slides.map((s) => ({
+        url: s.url,
+        title: s.title !== undefined ? s.title : photo.title,
+        subtitle: s.subtitle !== undefined ? s.subtitle : photo.subtitle,
+        author: s.author !== undefined ? s.author : photo.author,
+      }));
+    }
+    return [
+      {
+        url: photo.url,
+        title: photo.title,
+        subtitle: photo.subtitle,
+        author: photo.author,
+      },
+    ];
+  }, [photo]);
+
+  const isMultiPhoto = slides.length > 1;
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [slideAnimKey, setSlideAnimKey] = useState(0);
+  const currentSlide = slides[Math.min(activeIndex, Math.max(0, slides.length - 1))];
+
+  const hasAnyCaptionInDeck = useMemo(
+    () =>
+      slides.some((s) => Boolean(s.title?.trim() || s.subtitle?.trim() || s.author?.trim())),
+    [slides]
+  );
+  const hasCurrentCaption = Boolean(
+    currentSlide &&
+      (currentSlide.title?.trim() || currentSlide.subtitle?.trim() || currentSlide.author?.trim())
   );
 
   const [dims, setDims] = useState<{ width: number; height: number }>(() =>
-    getPolaroidShowcaseDimensions(hasCaptionContent)
+    getPolaroidShowcaseDimensions(hasAnyCaptionInDeck || isMultiPhoto)
   );
   const [isPresented, setIsPresented] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
@@ -115,18 +152,59 @@ export const PhotoLightbox: React.FC<Props> = ({
   const animFrameRef = useRef<number | null>(null);
   const closeStartedRef = useRef(false);
   const lastCloseRequestRef = useRef(closeRequest);
+  const lastNavSeqRef = useRef(navRequest?.seq ?? 0);
+  const pointerSwipeStartXRef = useRef<number | null>(null);
   const dimsRef = useRef(dims);
   dimsRef.current = dims;
 
   // Store the live idle floating state so closing begins smoothly from the EXACT current float pose!
   const idleOffsetRef = useRef({ dy: 0, rotZ: 0, rotY: 0 });
 
+  // Reset active slide to 0 & preload all slides in this packet for instant zero-flicker flipping!
   useEffect(() => {
-    const updateDims = () => setDims(getPolaroidShowcaseDimensions(hasCaptionContent));
+    setActiveIndex(0);
+    setSlideAnimKey(0);
+    slides.forEach((slide) => {
+      const img = new window.Image();
+      img.src = slide.url;
+    });
+  }, [photo?.id, slides]);
+
+  const stepSlide = useCallback(
+    (delta: -1 | 1) => {
+      if (slides.length <= 1) return;
+      setActiveIndex((prev) => (prev + delta + slides.length) % slides.length);
+      setSlideAnimKey((k) => k + 1);
+    },
+    [slides.length]
+  );
+
+  const jumpToSlide = useCallback(
+    (index: number) => {
+      if (index === activeIndex || index < 0 || index >= slides.length) return;
+      chimeAudio.playChime(1046.5, 0.09);
+      setActiveIndex(index);
+      setSlideAnimKey((k) => k + 1);
+    },
+    [activeIndex, slides.length]
+  );
+
+  // Respond to hand-tracking left/right pinch navigation inside multi-photo packets
+  useEffect(() => {
+    if (!navRequest || navRequest.seq === lastNavSeqRef.current) return;
+    lastNavSeqRef.current = navRequest.seq;
+    if (photo && isMultiPhoto && !isClosing) {
+      stepSlide(navRequest.dir);
+    }
+  }, [navRequest, photo, isMultiPhoto, isClosing, stepSlide]);
+
+  useEffect(() => {
+    const updateDims = () =>
+      setDims(getPolaroidShowcaseDimensions(hasAnyCaptionInDeck || isMultiPhoto));
     updateDims();
     window.addEventListener('resize', updateDims);
     return () => window.removeEventListener('resize', updateDims);
-  }, [hasCaptionContent]);
+  }, [hasAnyCaptionInDeck, isMultiPhoto]);
 
   // Standard direct 720° 3D Polaroid flip (used for already-opened photos AND all close flights!)
   const applyPolaroidTransform = useCallback(
@@ -525,9 +603,29 @@ export const PhotoLightbox: React.FC<Props> = ({
     if (photo) handleClose();
   }, [closeRequest, photo, handleClose]);
 
-  if (!photo) return null;
+  // Keyboard navigation when viewing a photo / multi-photo packet
+  useEffect(() => {
+    if (!photo || isClosing) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        handleClose();
+      } else if (isMultiPhoto && event.key === 'ArrowRight') {
+        chimeAudio.playChime(1174.66, 0.09);
+        stepSlide(1);
+      } else if (isMultiPhoto && event.key === 'ArrowLeft') {
+        chimeAudio.playChime(987.77, 0.09);
+        stepSlide(-1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [photo, isClosing, isMultiPhoto, handleClose, stepSlide]);
+
+  if (!photo || !currentSlide) return null;
 
   const giftStyle = getSecretGiftStyle(packetVariant);
+  const handHoverPrev = isMultiPhoto && isPresented && !isClosing && hasHand && handCursorX < 0.34;
+  const handHoverNext = isMultiPhoto && isPresented && !isClosing && hasHand && handCursorX > 0.66;
 
   return (
     <div
@@ -674,10 +772,28 @@ export const PhotoLightbox: React.FC<Props> = ({
         </>
       )}
 
-      {/* Double-Sided 3D Flipping Polaroid Container */}
+      {/* Double-Sided 3D Flipping Polaroid Container (with subtle fanned stack behind multi-photo packets!) */}
       <div
         ref={cardRef}
         onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => {
+          if (!isMultiPhoto || !isPresented || isClosing) return;
+          pointerSwipeStartXRef.current = event.clientX;
+        }}
+        onPointerUp={(event) => {
+          if (!isMultiPhoto || pointerSwipeStartXRef.current === null) return;
+          const dx = event.clientX - pointerSwipeStartXRef.current;
+          pointerSwipeStartXRef.current = null;
+          if (Math.abs(dx) >= 48) {
+            if (dx < 0) {
+              chimeAudio.playChime(1174.66, 0.09);
+              stepSlide(1);
+            } else {
+              chimeAudio.playChime(987.77, 0.09);
+              stepSlide(-1);
+            }
+          }
+        }}
         className="relative z-[51] pointer-events-auto"
         style={{
           width: `${dims.width}px`,
@@ -687,6 +803,26 @@ export const PhotoLightbox: React.FC<Props> = ({
           willChange: 'transform, opacity',
         }}
       >
+        {/* Subtle fanned background Polaroids peeking behind multi-photo albums when settled */}
+        {isMultiPhoto && isPresented && !isClosing && (
+          <>
+            <div
+              className="pointer-events-none absolute inset-0 rounded-[24px] border border-amber-200/25 bg-[#0e1018]/80 shadow-xl transition-transform duration-300"
+              style={{
+                transform: 'translate3d(-10px, 6px, -24px) rotateZ(-3.2deg)',
+                backfaceVisibility: 'hidden',
+              }}
+            />
+            <div
+              className="pointer-events-none absolute inset-0 rounded-[24px] border border-amber-200/30 bg-[#121520]/85 shadow-xl transition-transform duration-300"
+              style={{
+                transform: 'translate3d(9px, 4px, -14px) rotateZ(2.6deg)',
+                backfaceVisibility: 'hidden',
+              }}
+            />
+          </>
+        )}
+
         {/* FRONT FACE — Luxury Smoked-Glass & Champagne Gold Polaroid */}
         <div
           className="absolute inset-0 flex flex-col overflow-hidden rounded-[24px] border border-amber-200/45 bg-gradient-to-b from-[#1a1d2a]/94 via-[#10121b]/97 to-[#090b10]/99 p-3.5 pb-4 backdrop-blur-xl shadow-[0_36px_110px_rgba(0,0,0,0.9),0_0_64px_rgba(251,191,36,0.24)] ring-1 ring-inset ring-white/10"
@@ -710,19 +846,67 @@ export const PhotoLightbox: React.FC<Props> = ({
           <div className="relative flex-1 w-full overflow-hidden rounded-[15px] border border-amber-100/20 bg-black/95 shadow-inner flex items-center justify-center">
             {/* Soft ambient edge fill so vertical photos never look boxed by harsh black bars */}
             <img
-              src={photo.url}
+              key={`bg-${currentSlide.url}-${slideAnimKey}`}
+              src={currentSlide.url}
               alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-35 select-none"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-35 select-none transition-opacity duration-300"
               draggable={false}
             />
             <img
-              src={photo.url}
-              alt={photo.title || photo.author || 'Foto ricordo'}
-              className="relative z-10 h-full w-full object-contain select-none drop-shadow-[0_8px_24px_rgba(0,0,0,0.55)]"
+              key={`fg-${currentSlide.url}-${slideAnimKey}`}
+              src={currentSlide.url}
+              alt={currentSlide.title || currentSlide.author || `Foto ${activeIndex + 1}`}
+              className="relative z-10 h-full w-full object-contain select-none drop-shadow-[0_8px_24px_rgba(0,0,0,0.55)] animate-[fadeIn_240ms_ease-out]"
               draggable={false}
             />
             <div className="pointer-events-none absolute inset-0 z-10 shadow-[inset_0_0_36px_rgba(0,0,0,0.34)]" />
+
+            {/* Multi-Photo Counter Pill (top-left) */}
+            {isMultiPhoto && isPresented && !isClosing && (
+              <div className="pointer-events-none absolute left-3 top-3 z-30 flex items-center gap-1.5 rounded-full border border-amber-200/45 bg-black/60 px-2.5 py-1 text-[11px] font-medium tracking-wider text-amber-100 shadow-lg backdrop-blur-md">
+                <span className="text-[9px] text-amber-300">✦</span>
+                <span>
+                  {activeIndex + 1} / {slides.length}
+                </span>
+              </div>
+            )}
+
+            {/* Multi-Photo Left / Right Navigation Arrows (clickable + highlighted by hand cursor!) */}
+            {isMultiPhoto && isPresented && !isClosing && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    chimeAudio.playChime(987.77, 0.09);
+                    stepSlide(-1);
+                  }}
+                  aria-label="Foto precedente"
+                  className={`absolute left-2.5 top-1/2 z-30 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md shadow-lg transition-all duration-150 ${
+                    handHoverPrev
+                      ? 'scale-110 border-amber-200 bg-amber-300/35 text-amber-50 shadow-[0_0_20px_rgba(251,191,36,0.65)]'
+                      : 'border-amber-200/40 bg-black/50 text-amber-100 hover:scale-105 hover:border-amber-200 hover:bg-amber-200 hover:text-slate-950'
+                  }`}
+                >
+                  <span aria-hidden="true" className="text-2xl leading-none font-light -ml-0.5">‹</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    chimeAudio.playChime(1174.66, 0.09);
+                    stepSlide(1);
+                  }}
+                  aria-label="Foto successiva"
+                  className={`absolute right-2.5 top-1/2 z-30 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-md shadow-lg transition-all duration-150 ${
+                    handHoverNext
+                      ? 'scale-110 border-amber-200 bg-amber-300/35 text-amber-50 shadow-[0_0_20px_rgba(251,191,36,0.65)]'
+                      : 'border-amber-200/40 bg-black/50 text-amber-100 hover:scale-105 hover:border-amber-200 hover:bg-amber-200 hover:text-slate-950'
+                  }`}
+                >
+                  <span aria-hidden="true" className="text-2xl leading-none font-light ml-0.5">›</span>
+                </button>
+              </>
+            )}
 
             {/* Sleek Floating Close Button */}
             <button
@@ -738,36 +922,58 @@ export const PhotoLightbox: React.FC<Props> = ({
             </button>
           </div>
 
-          {/* Romantic Polaroid Dedication + Dedicated Signature ("Firma") Chin — omitted cleanly when blank! */}
-          {hasCaptionContent && (
+          {/* Multi-Photo Pagination Dots + Romantic Dedication & Signature ("Firma") Chin */}
+          {(hasAnyCaptionInDeck || isMultiPhoto) && (
             <div
               ref={captionRef}
-              className="flex flex-col px-2.5 pt-3.5 pb-1"
+              className="flex flex-col px-2.5 pt-3 pb-0.5"
               style={{ opacity: 0, willChange: 'opacity, transform' }}
             >
-              {photo.title?.trim() && (
-                <h3
-                  className="text-center text-[15px] sm:text-[18px] leading-snug font-medium italic tracking-wide text-amber-50 drop-shadow-[0_2px_10px_rgba(251,191,36,0.28)]"
-                  style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
-                >
-                  “{photo.title.trim()}”
-                </h3>
-              )}
-              {photo.subtitle?.trim() && (
-                <p className="mt-1 text-center text-xs sm:text-[13px] leading-snug italic tracking-wide text-amber-100/70">
-                  {photo.subtitle.trim()}
-                </p>
-              )}
-              {photo.author?.trim() && (
-                <div className="mt-2.5 flex items-center justify-end gap-2.5">
-                  <span className="h-px flex-1 bg-gradient-to-r from-transparent via-amber-200/25 to-amber-200/50" />
-                  <span
-                    className="shrink-0 text-sm sm:text-[15px] italic tracking-wider text-amber-200 drop-shadow-[0_0_12px_rgba(251,191,36,0.45)]"
-                    style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
-                  >
-                    ~ {photo.author.trim()}
-                  </span>
+              {isMultiPhoto && (
+                <div className="mb-2 flex items-center justify-center gap-1.5">
+                  {slides.map((slide, idx) => (
+                    <button
+                      key={`${slide.url}-${idx}`}
+                      type="button"
+                      onClick={() => jumpToSlide(idx)}
+                      aria-label={`Vai alla foto ${idx + 1}`}
+                      className={`h-1.5 rounded-full transition-all duration-200 ${
+                        idx === activeIndex
+                          ? 'w-5 bg-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.75)]'
+                          : 'w-1.5 bg-amber-100/30 hover:bg-amber-100/65'
+                      }`}
+                    />
+                  ))}
                 </div>
+              )}
+
+              {hasCurrentCaption && (
+                <>
+                  {currentSlide.title?.trim() && (
+                    <h3
+                      className="text-center text-[15px] sm:text-[18px] leading-snug font-medium italic tracking-wide text-amber-50 drop-shadow-[0_2px_10px_rgba(251,191,36,0.28)]"
+                      style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                    >
+                      “{currentSlide.title.trim()}”
+                    </h3>
+                  )}
+                  {currentSlide.subtitle?.trim() && (
+                    <p className="mt-1 text-center text-xs sm:text-[13px] leading-snug italic tracking-wide text-amber-100/70">
+                      {currentSlide.subtitle.trim()}
+                    </p>
+                  )}
+                  {currentSlide.author?.trim() && (
+                    <div className="mt-2.5 flex items-center justify-end gap-2.5">
+                      <span className="h-px flex-1 bg-gradient-to-r from-transparent via-amber-200/25 to-amber-200/50" />
+                      <span
+                        className="shrink-0 text-sm sm:text-[15px] italic tracking-wider text-amber-200 drop-shadow-[0_0_12px_rgba(251,191,36,0.45)]"
+                        style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                      >
+                        ~ {currentSlide.author.trim()}
+                      </span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}

@@ -16,9 +16,13 @@ import { DEFAULT_PHOTOS } from './config/defaultPhotos';
 import { chimeAudio } from './utils/audio';
 
 const SETTINGS_STORAGE_KEY = 'christmas_tree_settings_v10';
-const DEFAULT_PHOTOS_SIGNATURE = DEFAULT_PHOTOS.map(
-  (p) => `${p.id}|${p.url}|${p.title}|${p.subtitle ?? ''}|${p.author ?? ''}`
-).join(';');
+const serializePhotoSig = (p: MemoryPhoto) => {
+  const slidesSig = p.slides
+    ? p.slides.map((s) => `${s.url}:${s.title ?? ''}:${s.subtitle ?? ''}:${s.author ?? ''}`).join(',')
+    : '';
+  return `${p.id}|${p.url}|${p.title}|${p.subtitle ?? ''}|${p.author ?? ''}|${slidesSig}`;
+};
+const DEFAULT_PHOTOS_SIGNATURE = DEFAULT_PHOTOS.map(serializePhotoSig).join(';');
 const PREVIOUS_SETTINGS_STORAGE_KEYS = [
   'christmas_tree_settings_v9',
   'christmas_tree_settings_v8',
@@ -42,6 +46,7 @@ interface ChristmasSceneProps {
   onSelectPhoto: (photo: MemoryPhoto, origin?: PhotoTransitionOrigin, variantIndex?: number) => void;
   onPhotoOriginUpdate: (photoId: string, origin: PhotoTransitionOrigin) => void;
   onRequestClosePhoto: () => void;
+  onPinchWhilePhotoOpen: (cursorX: number) => void;
 }
 
 const ChristmasScene = React.memo<ChristmasSceneProps>(({
@@ -57,6 +62,7 @@ const ChristmasScene = React.memo<ChristmasSceneProps>(({
   onSelectPhoto,
   onPhotoOriginUpdate,
   onRequestClosePhoto,
+  onPinchWhilePhotoOpen,
 }) => {
   const [cameraState, setCameraState] = useState({
     yaw: 0,
@@ -139,6 +145,7 @@ const ChristmasScene = React.memo<ChristmasSceneProps>(({
           isPhotoOpen={isPhotoOpen}
           isPhotoClosing={isPhotoClosing}
           onRequestClosePhoto={onRequestClosePhoto}
+          onPinchWhilePhotoOpen={onPinchWhilePhotoOpen}
         />
       )}
     </>
@@ -229,6 +236,8 @@ export const App: React.FC = () => {
   const photoOriginRef = useRef<PhotoTransitionOrigin | undefined>();
   const selectedPhotoIdRef = useRef<string | null>(null);
   const [photoCloseRequest, setPhotoCloseRequest] = useState(0);
+  const [photoNavRequest, setPhotoNavRequest] = useState<{ dir: -1 | 1; seq: number }>({ dir: 1, seq: 0 });
+  const selectedPhotoSlideCountRef = useRef(1);
   const photoOpenRef = useRef(false);
   const closeRequestedRef = useRef(false);
   const handleSelectPhoto = useCallback(
@@ -237,6 +246,8 @@ export const App: React.FC = () => {
       photoOpenRef.current = true;
       setIsPhotoClosing(false);
       selectedPhotoIdRef.current = photo.id;
+      selectedPhotoSlideCountRef.current =
+        photo.slides && photo.slides.length > 1 ? photo.slides.length : 1;
       photoOriginRef.current = origin;
 
       const isFirstOpen = !openedPhotoIdsRef.current.has(photo.id);
@@ -265,6 +276,7 @@ export const App: React.FC = () => {
     closeRequestedRef.current = false;
     setIsPhotoClosing(false);
     selectedPhotoIdRef.current = null;
+    selectedPhotoSlideCountRef.current = 1;
     photoOriginRef.current = undefined;
     setPhotoOrigin(undefined);
     setSelectedPhoto(null);
@@ -274,6 +286,26 @@ export const App: React.FC = () => {
     closeRequestedRef.current = true;
     setPhotoCloseRequest((request) => request + 1);
   }, []);
+  const handlePinchWhilePhotoOpen = useCallback(
+    (cursorX: number) => {
+      if (!photoOpenRef.current || closeRequestedRef.current) return;
+      if (selectedPhotoSlideCountRef.current > 1) {
+        if (cursorX < 0.34) {
+          chimeAudio.playChime(987.77, 0.11);
+          setPhotoNavRequest((prev) => ({ dir: -1, seq: prev.seq + 1 }));
+          return;
+        }
+        if (cursorX > 0.66) {
+          chimeAudio.playChime(1174.66, 0.11);
+          setPhotoNavRequest((prev) => ({ dir: 1, seq: prev.seq + 1 }));
+          return;
+        }
+      }
+      chimeAudio.playChime(784, 0.12);
+      requestPhotoClose();
+    },
+    [requestPhotoClose]
+  );
 
   // Automatically sync curated DEFAULT_PHOTOS even across live Vite HMR updates!
   const syncedPhotosSigRef = useRef<string>('');
@@ -283,7 +315,7 @@ export const App: React.FC = () => {
     setSettings((prev) => {
       const currentSig = prev.photos
         .filter((p) => !p.url.startsWith('data:'))
-        .map((p) => `${p.id}|${p.url}|${p.title}|${p.subtitle ?? ''}|${p.author ?? ''}`)
+        .map(serializePhotoSig)
         .join(';');
       if (currentSig === DEFAULT_PHOTOS_SIGNATURE) return prev;
       const customUploads = prev.photos.filter((p) => p.url.startsWith('data:'));
@@ -390,6 +422,7 @@ export const App: React.FC = () => {
         onSelectPhoto={handleSelectPhoto}
         onPhotoOriginUpdate={handlePhotoOriginUpdate}
         onRequestClosePhoto={requestPhotoClose}
+        onPinchWhilePhotoOpen={handlePinchWhilePhotoOpen}
       />
 
       <HandTrackingWebcam
@@ -412,6 +445,9 @@ export const App: React.FC = () => {
         origin={photoOrigin}
         getCurrentOrigin={getCurrentPhotoOrigin}
         closeRequest={photoCloseRequest}
+        navRequest={photoNavRequest}
+        hasHand={gestureState.hasHand}
+        handCursorX={gestureState.cursorX}
         isFirstOpen={selectedPhotoMeta.isFirstOpen}
         packetVariant={selectedPhotoMeta.variantIndex}
         onCloseStart={handlePhotoCloseStart}

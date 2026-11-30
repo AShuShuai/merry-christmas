@@ -42,28 +42,39 @@ export const ControlsPanel = React.memo<Props>(({
   const [isHelpHovered, setIsHelpHovered] = useState(false);
   const [activeTab, setActiveTab] = useState<'photos' | 'text' | 'theme' | 'effects'>('photos');
 
-  // New photo form state
+  // New photo form state (supports single or multi-photo packet upload!)
   const [newTitle, setNewTitle] = useState<string>('');
   const [newSubtitle, setNewSubtitle] = useState<string>('');
   const [newAuthor, setNewAuthor] = useState<string>('');
-  const [newImgUrl, setNewImgUrl] = useState<string>('');
+  const [newImgUrls, setNewImgUrls] = useState<string[]>([]);
   const [portraitUploadError, setPortraitUploadError] = useState('');
 
   const themesList = Object.values(THEMES);
 
-  // Handle local image file upload
+  // Handle local image file upload (1 or multiple photos in the same gift packet!)
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length === 0) return;
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const result = event.target?.result as string;
-      if (result) {
-        setNewImgUrl(result);
+    Promise.all(
+      files.map(
+        (file) =>
+          new Promise<string | null>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+              const result = event.target?.result;
+              resolve(typeof result === 'string' ? result : null);
+            };
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(file);
+          })
+      )
+    ).then((results) => {
+      const valid = results.filter((url): url is string => Boolean(url));
+      if (valid.length > 0) {
+        setNewImgUrls(valid);
       }
-    };
-    reader.readAsDataURL(file);
+    });
   };
 
   const handlePortraitUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -108,14 +119,18 @@ export const ControlsPanel = React.memo<Props>(({
   };
 
   const handleAddPhoto = () => {
-    if (!newImgUrl.trim()) return;
+    if (newImgUrls.length === 0) return;
 
     const newPhoto: MemoryPhoto = {
       id: `photo-${Date.now()}`,
-      url: newImgUrl,
+      url: newImgUrls[0],
       title: newTitle.trim(),
       subtitle: newSubtitle.trim() || undefined,
       author: newAuthor.trim() || undefined,
+      slides:
+        newImgUrls.length > 1
+          ? newImgUrls.map((url) => ({ url }))
+          : undefined,
       angle: Math.random() * Math.PI * 2,
       y: (Math.random() - 0.5) * 8,
       radius: 6.0 + Math.random() * 2.0,
@@ -130,7 +145,7 @@ export const ControlsPanel = React.memo<Props>(({
     setNewTitle('');
     setNewSubtitle('');
     setNewAuthor('');
-    setNewImgUrl('');
+    setNewImgUrls([]);
   };
 
   const handleRemovePhoto = (id: string) => {
@@ -401,18 +416,30 @@ export const ControlsPanel = React.memo<Props>(({
                   </h4>
 
                   <div>
-                    <label className="block text-[11px] text-white/70 mb-1">Carica Foto dal Dispositivo</label>
+                    <label className="block text-[11px] text-white/70 mb-1">
+                      Carica 1 o più Foto nello stesso Pacchetto
+                    </label>
                     <input
                       type="file"
                       accept="image/*"
+                      multiple
                       onChange={handleFileUpload}
                       className="w-full text-[11px] text-white/60 file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:bg-cyan-500/20 file:text-cyan-200 file:font-semibold hover:file:bg-cyan-500/30 cursor-pointer"
                     />
                   </div>
 
-                  {newImgUrl && (
-                    <div className="relative w-20 h-20 rounded-xl overflow-hidden border border-cyan-400/50 shadow-md">
-                      <img src={newImgUrl} alt="Preview" className="w-full h-full object-cover" />
+                  {newImgUrls.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {newImgUrls.slice(0, 5).map((url, idx) => (
+                        <div key={idx} className="relative w-14 h-14 rounded-xl overflow-hidden border border-cyan-400/50 shadow-md">
+                          <img src={url} alt={`Anteprima ${idx + 1}`} className="w-full h-full object-cover" />
+                        </div>
+                      ))}
+                      {newImgUrls.length > 5 && (
+                        <span className="text-[11px] font-semibold text-cyan-200">
+                          +{newImgUrls.length - 5} foto
+                        </span>
+                      )}
                     </div>
                   )}
 
@@ -452,17 +479,19 @@ export const ControlsPanel = React.memo<Props>(({
                   <button
                     type="button"
                     onClick={handleAddPhoto}
-                    disabled={!newImgUrl}
+                    disabled={newImgUrls.length === 0}
                     className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 font-bold text-xs disabled:opacity-40 hover:brightness-110 transition-all cursor-pointer shadow-lg shadow-cyan-500/20"
                   >
-                    Aggiungi Ricordo all'Albero ✨
+                    {newImgUrls.length > 1
+                      ? `Aggiungi Pacchetto (${newImgUrls.length} foto) ✨`
+                      : "Aggiungi Ricordo all'Albero ✨"}
                   </button>
                 </div>
 
                 {/* Current Photos List */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-white/90">Foto Attuali ({settings.photos.length})</span>
+                    <span className="font-semibold text-white/90">Pacchetti Attuali ({settings.photos.length})</span>
                     <button
                       type="button"
                       onClick={handleResetPhotos}
@@ -473,24 +502,34 @@ export const ControlsPanel = React.memo<Props>(({
                   </div>
 
                   <div className="space-y-2">
-                    {settings.photos.map((photo, index) => (
+                    {settings.photos.map((photo, index) => {
+                      const slideCount = photo.slides && photo.slides.length > 1 ? photo.slides.length : 1;
+                      return (
                       <div
                         key={photo.id}
                         className="flex items-center justify-between p-2 rounded-xl bg-white/[0.03] border border-white/10 group hover:border-cyan-400/40 transition-all"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <img
-                            src={photo.url}
-                            alt={photo.title || `Foto #${index + 1}`}
-                            className="w-10 h-10 rounded-lg object-cover border border-white/20"
-                          />
+                          <div className="relative shrink-0">
+                            <img
+                              src={photo.url}
+                              alt={photo.title || `Foto #${index + 1}`}
+                              className="w-10 h-10 rounded-lg object-cover border border-white/20"
+                            />
+                            {slideCount > 1 && (
+                              <span className="absolute -top-1.5 -right-1.5 rounded-full bg-amber-300 px-1.5 py-0.5 text-[8px] font-bold text-slate-950 shadow">
+                                ×{slideCount}
+                              </span>
+                            )}
+                          </div>
                           <div className="min-w-0">
                             <div className="font-semibold text-white text-[11px] truncate">
                               {photo.title || <span className="italic text-white/45">Solo foto #{index + 1}</span>}
                             </div>
-                            {(photo.author || photo.subtitle) && (
+                            {(photo.author || photo.subtitle || slideCount > 1) && (
                               <div className="text-[10px] text-amber-200/80 truncate italic">
                                 {photo.author ? `~ ${photo.author}` : photo.subtitle}
+                                {slideCount > 1 ? `${photo.author || photo.subtitle ? ' · ' : ''}${slideCount} foto` : ''}
                               </div>
                             )}
                           </div>
@@ -504,7 +543,8 @@ export const ControlsPanel = React.memo<Props>(({
                           <Trash2 size={13} />
                         </button>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </div>

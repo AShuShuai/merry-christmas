@@ -56,6 +56,7 @@ interface Props {
   isPhotoOpen: boolean;
   isPhotoClosing: boolean;
   onRequestClosePhoto: () => void;
+  onPinchWhilePhotoOpen?: (cursorX: number) => void;
 }
 
 export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
@@ -77,6 +78,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   isPhotoOpen,
   isPhotoClosing,
   onRequestClosePhoto,
+  onPinchWhilePhotoOpen,
 }) => {
   const pinchOpenDistanceRef = useRef<number | null>(null);
   const wasPinchingRef = useRef<boolean>(false);
@@ -534,8 +536,12 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       if (isPhotoOpen) {
         pinchOpenDistanceRef.current = null;
         lastPinchTriggerAtRef.current = nowMs;
-        chimeAudio.playChime(784, 0.12);
-        onRequestClosePhoto();
+        if (onPinchWhilePhotoOpen) {
+          onPinchWhilePhotoOpen(gestureState.cursorX);
+        } else {
+          chimeAudio.playChime(784, 0.12);
+          onRequestClosePhoto();
+        }
         return;
       }
       if (!photosReady || width <= 0 || height <= 0 || photos.length === 0) return;
@@ -594,6 +600,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
     photos,
     isPhotoOpen,
     onRequestClosePhoto,
+    onPinchWhilePhotoOpen,
   ]);
 
   if (width === 0 || height === 0) return null;
@@ -764,6 +771,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
             }
 
             const isOpened = openedPhotoIds.has(photo.id);
+            const slideCount = photo.slides && photo.slides.length > 1 ? photo.slides.length : 1;
             const giftStyle = getSecretGiftStyle(variantIndex);
             const isHoveredByHand =
               gestureState.hasHand &&
@@ -833,6 +841,14 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                 {!isOpened ? (
                   /* UNOPENED: Couture Sealed Secret Christmas Gift Packet */
                   <div className="relative w-[78px] sm:w-[92px] pt-2">
+                    {/* Subtle layered peek behind multi-photo gift packets */}
+                    {slideCount > 1 && (
+                      <div
+                        className="pointer-events-none absolute inset-x-1 bottom-0 top-3 rounded-[13px] border border-amber-200/35 bg-black/50"
+                        style={{ transform: 'rotate(5deg) translate(3px, 2px)' }}
+                      />
+                    )}
+
                     {/* Sculpted miniature golden ribbon bow crowning the sealed packet */}
                     <svg
                       width="34"
@@ -855,6 +871,13 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                       />
                       <circle cx="38" cy="29" r="6.5" fill="#FEF08A" stroke="#FFFBEB" strokeWidth="2" />
                     </svg>
+
+                    {/* Jewel multi-photo count badge on sealed packet */}
+                    {slideCount > 1 && (
+                      <div className="pointer-events-none absolute -right-1.5 top-0.5 z-30 rounded-full border border-amber-100/80 bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 px-1.5 py-0.5 text-[8px] font-bold leading-none text-amber-950 shadow-[0_2px_8px_rgba(251,191,36,0.65)]">
+                        ×{slideCount}
+                      </div>
+                    )}
 
                     <div
                       className={`relative overflow-hidden rounded-[13px] border p-1.5 pb-2 transition-shadow duration-200 ring-1 ring-inset ${
@@ -910,44 +933,66 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                     </div>
                   </div>
                 ) : (
-                  /* OPENED: Refined Miniature Smoked-Glass & Gold Polaroid showing the revealed photo! */
-                  <div
-                    className={`relative w-[78px] sm:w-[92px] rounded-[13px] border p-1.5 pb-2 backdrop-blur-md transition-shadow duration-200 bg-gradient-to-b from-[#1a1d2a]/88 via-[#0f121b]/92 to-[#090b10]/96 ring-1 ring-inset ${
-                      isHoveredByHand
-                        ? 'border-amber-200 ring-amber-200/45 shadow-[0_14px_34px_rgba(0,0,0,0.78),0_0_26px_rgba(251,191,36,0.75)]'
-                        : 'border-amber-200/45 ring-white/10 shadow-[0_12px_28px_rgba(0,0,0,0.72),0_0_14px_rgba(251,191,36,0.16)] group-hover:border-amber-200/90 group-hover:shadow-[0_14px_32px_rgba(0,0,0,0.75),0_0_24px_rgba(251,191,36,0.55)]'
-                    }`}
-                  >
-                    {/* Top specular champagne reflection */}
-                    <div className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/75 to-transparent" />
+                  /* OPENED: Refined Miniature Smoked-Glass & Gold Polaroid (fanned stack if multi-photo!) */
+                  <div className="relative w-[78px] sm:w-[92px]">
+                    {slideCount > 1 && (
+                      <>
+                        <div
+                          className="pointer-events-none absolute inset-0 rounded-[13px] border border-amber-200/35 bg-[#0f121b]/85 shadow-md"
+                          style={{ transform: 'rotate(-6deg) translate(-3px, 2px)' }}
+                        />
+                        <div
+                          className="pointer-events-none absolute inset-0 rounded-[13px] border border-amber-200/40 bg-[#141724]/90 shadow-md"
+                          style={{ transform: 'rotate(5deg) translate(3px, 1px)' }}
+                        />
+                      </>
+                    )}
 
-                    {/* Polaroid Photo Window */}
-                    <div className="relative w-full aspect-[4/3] rounded-[8px] overflow-hidden border border-amber-100/20 bg-black/85 shadow-inner">
-                      <img
-                        src={photo.url}
-                        alt={photo.title || photo.author || 'Foto ricordo'}
-                        className="w-full h-full object-cover object-[50%_22%]"
-                        draggable={false}
-                      />
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.04] to-amber-100/[0.12]" />
-                    </div>
+                    <div
+                      className={`relative w-full rounded-[13px] border p-1.5 pb-2 backdrop-blur-md transition-shadow duration-200 bg-gradient-to-b from-[#1a1d2a]/88 via-[#0f121b]/92 to-[#090b10]/96 ring-1 ring-inset ${
+                        isHoveredByHand
+                          ? 'border-amber-200 ring-amber-200/45 shadow-[0_14px_34px_rgba(0,0,0,0.78),0_0_26px_rgba(251,191,36,0.75)]'
+                          : 'border-amber-200/45 ring-white/10 shadow-[0_12px_28px_rgba(0,0,0,0.72),0_0_14px_rgba(251,191,36,0.16)] group-hover:border-amber-200/90 group-hover:shadow-[0_14px_32px_rgba(0,0,0,0.75),0_0_24px_rgba(251,191,36,0.55)]'
+                      }`}
+                    >
+                      {/* Top specular champagne reflection */}
+                      <div className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/75 to-transparent" />
 
-                    {/* Classic Polaroid Bottom Chin (shows signature or title if present, clean star if blank!) */}
-                    <div className="mt-1.5 flex items-center justify-center gap-0.5 px-0.5 min-h-[14px]">
-                      {photo.author?.trim() || photo.title?.trim() ? (
-                        <>
-                          <span className="text-[7px] text-amber-300/75">✦</span>
-                          <p
-                            className="truncate text-center text-[9px] italic tracking-wide text-amber-50/90"
-                            style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
-                          >
-                            {photo.author?.trim() ? `~ ${photo.author.trim()}` : photo.title.trim()}
-                          </p>
-                          <span className="text-[7px] text-amber-300/75">✦</span>
-                        </>
-                      ) : (
-                        <span className="text-[8px] text-amber-300/60">✦</span>
+                      {/* Multi-photo stack pill */}
+                      {slideCount > 1 && (
+                        <div className="pointer-events-none absolute -right-1.5 -top-1.5 z-20 rounded-full border border-amber-200/80 bg-[#141724]/95 px-1.5 py-0.5 text-[8px] font-semibold leading-none text-amber-200 shadow-md">
+                          {slideCount}
+                        </div>
                       )}
+
+                      {/* Polaroid Photo Window */}
+                      <div className="relative w-full aspect-[4/3] rounded-[8px] overflow-hidden border border-amber-100/20 bg-black/85 shadow-inner">
+                        <img
+                          src={photo.url}
+                          alt={photo.title || photo.author || 'Foto ricordo'}
+                          className="w-full h-full object-cover object-[50%_22%]"
+                          draggable={false}
+                        />
+                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.04] to-amber-100/[0.12]" />
+                      </div>
+
+                      {/* Classic Polaroid Bottom Chin (shows signature or title if present, clean star if blank!) */}
+                      <div className="mt-1.5 flex items-center justify-center gap-0.5 px-0.5 min-h-[14px]">
+                        {photo.author?.trim() || photo.title?.trim() ? (
+                          <>
+                            <span className="text-[7px] text-amber-300/75">✦</span>
+                            <p
+                              className="truncate text-center text-[9px] italic tracking-wide text-amber-50/90"
+                              style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                            >
+                              {photo.author?.trim() ? `~ ${photo.author.trim()}` : photo.title.trim()}
+                            </p>
+                            <span className="text-[7px] text-amber-300/75">✦</span>
+                          </>
+                        ) : (
+                          <span className="text-[8px] text-amber-300/60">✦</span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
