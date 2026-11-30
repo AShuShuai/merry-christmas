@@ -969,13 +969,16 @@ export const PhotoLightbox: React.FC<Props> = ({
                   {currentSlide.title?.trim() && (
                     <h3
                       className="text-center text-[15px] sm:text-[18px] leading-snug font-medium italic tracking-wide text-amber-50 drop-shadow-[0_2px_10px_rgba(251,191,36,0.28)]"
-                      style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                      style={{ fontFamily: '"Playfair Display", "Noto Serif SC", "STSong", "SimSun", Georgia, serif' }}
                     >
                       “{currentSlide.title.trim()}”
                     </h3>
                   )}
                   {currentSlide.subtitle?.trim() && (
-                    <p className="mt-1 text-center text-xs sm:text-[13px] leading-snug italic tracking-wide text-amber-100/70">
+                    <p
+                      className="mt-1.5 text-center text-[12.5px] sm:text-[14px] leading-snug italic tracking-wide text-amber-100/80"
+                      style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                    >
                       {currentSlide.subtitle.trim()}
                     </p>
                   )}
@@ -984,7 +987,7 @@ export const PhotoLightbox: React.FC<Props> = ({
                       <span className="h-px flex-1 bg-gradient-to-r from-transparent via-amber-200/25 to-amber-200/50" />
                       <span
                         className="shrink-0 text-sm sm:text-[15px] italic tracking-wider text-amber-200 drop-shadow-[0_0_12px_rgba(251,191,36,0.45)]"
-                        style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
+                        style={{ fontFamily: '"Playfair Display", "Noto Serif SC", "STSong", "SimSun", Georgia, serif' }}
                       >
                         ~ {currentSlide.author.trim()}
                       </span>
