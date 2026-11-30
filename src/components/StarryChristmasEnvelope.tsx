@@ -386,7 +386,7 @@ export const StarryChristmasEnvelope: React.FC<EnvelopeProps> = React.memo(
 
     // OPENED ENVELOPE: Crimson-lined open scalloped flap + real Polaroid photo(s) peeking out of the starry pocket!
     return (
-      <div className={`relative w-[80px] sm:w-[96px] ${className}`}>
+      <div className={`relative w-[78px] sm:w-[92px] ${className}`}>
         {/* Warm golden ambient starlight glow */}
         <div
           className="pointer-events-none absolute -inset-2.5 -z-10 rounded-full blur-xl transition-opacity duration-200"
@@ -559,6 +559,61 @@ export const UnboxingEnvelopeFlapSvg: React.FC<{ style: SecretGiftStyle; isSpeci
         />
       </g>
       <BethlehemStar uid={uid} cx={90} cy={43} scale={isSpecial ? 1.12 : 1.0} isSpecial={isSpecial} />
+    </svg>
+  );
+};
+
+/**
+ * Opened Starry-Night Foil Envelope Back Flap + Front Pocket exports for PhotoLightbox's seamless close tuck-in!
+ * Identical viewBox (180x275) & artwork to the orbiting opened envelope so docking has ZERO visual snap!
+ */
+export const OpenedEnvelopeBackSvg: React.FC<{ style: SecretGiftStyle; isSpecial?: boolean }> = ({
+  style,
+  isSpecial = false,
+}) => {
+  const rawId = useId();
+  const uid = `oeb-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  return (
+    <svg viewBox="0 0 180 275" className="block h-full w-full" xmlns="http://www.w3.org/2000/svg">
+      <EnvelopeDefs uid={uid} style={style} />
+      <path
+        d="M0 78 L0 44 C10 38, 28 36, 44 20 C60 4, 74 2, 90 2 C106 2, 120 4, 136 20 C152 36, 170 38, 180 44 L180 264 C180 270, 175 275, 169 275 L11 275 C5 275, 0 270, 0 264 Z"
+        fill={`url(#lining-${uid})`}
+        stroke={`url(#gold-${uid})`}
+        strokeWidth="1.25"
+      />
+      <BethlehemStar uid={uid} cx={90} cy={26} scale={0.62} isSpecial={isSpecial} />
+    </svg>
+  );
+};
+
+export const OpenedEnvelopeFrontPocketSvg: React.FC<{ style: SecretGiftStyle; isSpecial?: boolean }> = ({
+  style,
+  isSpecial = false,
+}) => {
+  const rawId = useId();
+  const uid = `oef-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  return (
+    <svg viewBox="0 0 180 275" className="block h-full w-full" xmlns="http://www.w3.org/2000/svg">
+      <EnvelopeDefs uid={uid} style={style} />
+      <g clipPath={`url(#openPocketClip-${uid})`}>
+        <g transform="translate(0, 49)">
+          <StarryNightScene uid={uid} isSpecial={isSpecial} />
+        </g>
+      </g>
+      <path
+        d="M0.8 78 C38 96, 62 108, 90 108 C118 108, 142 96, 179.2 78"
+        fill="none"
+        stroke={`url(#goldBright-${uid})`}
+        strokeWidth="1.65"
+      />
+      <path
+        d="M0.8 78 L0.8 264 C0.8 270, 5.5 274.2, 11 274.2 L169 274.2 C174.5 274.2, 179.2 270, 179.2 264 L179.2 78"
+        fill="none"
+        stroke={`url(#gold-${uid})`}
+        strokeWidth="1.25"
+        opacity="0.82"
+      />
     </svg>
   );
 };

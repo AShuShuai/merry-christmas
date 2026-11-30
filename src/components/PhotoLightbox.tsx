@@ -1,7 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MemoryPhoto, MemoryPhotoSlide, PhotoTransitionOrigin } from '../types';
 import { getSecretGiftStyle } from '../config/giftStyles';
-import { UnboxingEnvelopeFlapSvg, UnboxingEnvelopePocketSvg } from './StarryChristmasEnvelope';
+import {
+  OpenedEnvelopeBackSvg,
+  OpenedEnvelopeFrontPocketSvg,
+  UnboxingEnvelopeFlapSvg,
+  UnboxingEnvelopePocketSvg,
+} from './StarryChristmasEnvelope';
 import { chimeAudio } from '../utils/audio';
 
 interface Props {
@@ -20,7 +25,7 @@ interface Props {
 
 const OPEN_DURATION_MS = 920;
 const UNBOX_DURATION_MS = 1680;
-const CLOSE_DURATION_MS = 820;
+const CLOSE_DURATION_MS = 960;
 
 // Precomputed 16 radial firework star sparks bursting out of the unwrapped secret gift box!
 const UNBOX_SPARKS = Array.from({ length: 16 }, (_, i) => {
@@ -155,6 +160,8 @@ export const PhotoLightbox: React.FC<Props> = ({
   const hasCinemaSubtitle = Boolean(hasCinemaTitle && cinemaSubtitle);
   const hasCinemaTitleRef = useRef(hasCinemaTitle);
   hasCinemaTitleRef.current = hasCinemaTitle;
+  const hasCinemaSubtitleRef = useRef(hasCinemaSubtitle);
+  hasCinemaSubtitleRef.current = hasCinemaSubtitle;
   const isCinemaCjk = useMemo(() => /[\u4e00-\u9fff]/.test(cinemaTitle), [cinemaTitle]);
   const cinemaWords = useMemo(() => {
     if (!cinemaTitle) return [];
@@ -191,6 +198,11 @@ export const PhotoLightbox: React.FC<Props> = ({
   const giftFlashRef = useRef<HTMLDivElement | null>(null);
   const sparkRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const fanfarePlayedRef = useRef(false);
+
+  // Seamless Close Envelope Tuck-In GPU refs (Polaroid slides right into the starry pocket before flying home!)
+  const closeEnvBackRef = useRef<HTMLDivElement | null>(null);
+  const closeEnvCoverRef = useRef<HTMLDivElement | null>(null);
+  const closeEnvFrontRef = useRef<HTMLDivElement | null>(null);
 
   const animFrameRef = useRef<number | null>(null);
   const closeStartedRef = useRef(false);
@@ -608,10 +620,148 @@ export const PhotoLightbox: React.FC<Props> = ({
     []
   );
 
+  // SEAMLESS 2-ACT CLOSE ("Tuck Back Into Starry Envelope"):
+  // Act 1 (0.00 -> 0.44): Opened Starry Christmas Envelope rises up while the Polaroid slides smoothly INTO the pocket!
+  // Act 2 (0.44 -> 1.00): The packed opened envelope flies home together & docks pixel-perfectly into orbit (ZERO flash!)
+  const applyCloseEnvelopeFrame = useCallback(
+    (originRect: PhotoTransitionOrigin | undefined, raw: number) => {
+      const card = cardRef.current;
+      const backdrop = backdropRef.current;
+      const envBack = closeEnvBackRef.current;
+      const envCover = closeEnvCoverRef.current;
+      const envFront = closeEnvFrontRef.current;
+      if (!card || !backdrop) return;
+
+      // Ensure first-open unboxing overlay stays hidden during close
+      if (giftBoxRef.current) giftBoxRef.current.style.opacity = '0';
+      if (giftFlashRef.current) giftFlashRef.current.style.opacity = '0';
+      for (let i = 0; i < sparkRefs.current.length; i++) {
+        const sp = sparkRefs.current[i];
+        if (sp) sp.style.opacity = '0';
+      }
+
+      const ENV_W = 216;
+      const { width: targetW, height: targetH } = dimsRef.current;
+      if (card.style.width !== `${targetW}px`) card.style.width = `${targetW}px`;
+      if (card.style.height !== `${targetH}px`) card.style.height = `${targetH}px`;
+
+      const padTop = hasCinemaSubtitleRef.current ? 76 : hasCinemaTitleRef.current ? 56 : 0;
+      const centerX = window.innerWidth / 2;
+      const restCenterY = window.innerHeight / 2 + padTop / 2;
+
+      const origX = originRect ? originRect.x : centerX;
+      const origY = originRect ? originRect.y : restCenterY + 60;
+      const origW = originRect ? Math.max(40, originRect.width) : 84;
+      const origTilt = originRect?.tilt ?? 0;
+      const origYaw = originRect?.yaw ?? 0;
+
+      const tuckScale = Math.max(0.24, Math.min(0.6, (ENV_W * 0.82) / targetW));
+      const tuckedCardOffsetY = -23; // aligns Polaroid cleanly inside envelope pocket (16%..70% of 330px)
+      const targetEnvScale = Math.max(0.18, origW / ENV_W);
+
+      const idle = idleOffsetRef.current;
+      const ACT1_END = 0.44;
+
+      // Fade out Polaroid chin/close button cleanly right at start of close
+      const uiFade = 1 - clamp01(raw / 0.22);
+      if (captionRef.current) {
+        captionRef.current.style.opacity = `${uiFade.toFixed(3)}`;
+      }
+      if (closeBtnRef.current) {
+        closeBtnRef.current.style.opacity = `${uiFade.toFixed(3)}`;
+      }
+      if (sheenRef.current) {
+        sheenRef.current.style.opacity = '0';
+      }
+
+      if (raw <= ACT1_END) {
+        // ACT 1: Starry envelope rises smoothly around the Polaroid while the Polaroid tucks snugly inside!
+        const t1 = clamp01(raw / ACT1_END);
+        const tuckEase = easeInOutCubic(t1);
+        const envRiseEase = easeOutQuart(clamp01(raw / 0.36));
+        const envOp = clamp01(raw / 0.17);
+
+        const envY = (1 - envRiseEase) * 76;
+        const envSc = 0.9 + 0.1 * envRiseEase;
+        const envTransform = `translate3d(0px, ${envY.toFixed(2)}px, 0px) scale(${envSc.toFixed(4)})`;
+
+        if (envBack) {
+          envBack.style.transform = envTransform;
+          envBack.style.opacity = `${envOp.toFixed(3)}`;
+        }
+        if (envFront) {
+          envFront.style.transform = envTransform;
+          envFront.style.opacity = `${envOp.toFixed(3)}`;
+        }
+        if (envCover) {
+          envCover.style.opacity = '0';
+        }
+
+        const cardY = idle.dy * (1 - tuckEase) + tuckedCardOffsetY * tuckEase;
+        const cardScale = 1 + (tuckScale - 1) * tuckEase;
+        const cardRotY = idle.rotY * (1 - tuckEase);
+        const cardRotZ = idle.rotZ * (1 - tuckEase) + -2.2 * tuckEase;
+
+        card.style.transform = `translate3d(0px, ${cardY.toFixed(2)}px, 0px) rotateY(${cardRotY.toFixed(
+          2
+        )}deg) rotateZ(${cardRotZ.toFixed(2)}deg) scale(${cardScale.toFixed(4)})`;
+        card.style.opacity = '1';
+
+        backdrop.style.opacity = `${(1 - 0.32 * tuckEase).toFixed(3)}`;
+      } else {
+        // ACT 2: Packed Starry Envelope flies back in one unified piece & docks seamlessly into orbit!
+        const t2 = clamp01((raw - ACT1_END) / (1 - ACT1_END));
+        const flyEase = easeInOutCubic(t2);
+        const arcLift = -Math.sin(Math.PI * flyEase) * 28;
+
+        const dx = (origX - centerX) * flyEase;
+        const dy = (origY - restCenterY) * flyEase + arcLift;
+        const envSc = 1 + (targetEnvScale - 1) * flyEase;
+        const rotY = origYaw * flyEase;
+        const rotZ = origTilt * flyEase;
+
+        const envTransform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0px) rotateY(${rotY.toFixed(
+          2
+        )}deg) rotateZ(${rotZ.toFixed(2)}deg) scale(${envSc.toFixed(4)})`;
+
+        if (envBack) {
+          envBack.style.transform = envTransform;
+          envBack.style.opacity = '1';
+        }
+        if (envFront) {
+          envFront.style.transform = envTransform;
+          envFront.style.opacity = '1';
+        }
+
+        // Cross-fade smoothly into the envelope's exact cover Polaroid thumbnail so docking has ZERO snap!
+        const coverOp = clamp01((t2 - 0.04) / 0.28);
+        const bigCardOp = 1 - clamp01((t2 - 0.08) / 0.3);
+        if (envCover) {
+          envCover.style.opacity = `${coverOp.toFixed(3)}`;
+        }
+
+        const cardScale = tuckScale * envSc;
+        const cardY = dy + tuckedCardOffsetY * envSc;
+        card.style.transform = `translate3d(${dx.toFixed(2)}px, ${cardY.toFixed(2)}px, 0px) rotateY(${rotY.toFixed(
+          2
+        )}deg) rotateZ(${(rotZ - 2.2).toFixed(2)}deg) scale(${cardScale.toFixed(4)})`;
+        card.style.opacity = `${bigCardOp.toFixed(3)}`;
+
+        backdrop.style.opacity = `${(0.68 * (1 - flyEase)).toFixed(3)}`;
+      }
+    },
+    []
+  );
+
   const runAnimation = useCallback(
     (closing: boolean) => {
       if (animFrameRef.current !== null) {
         window.cancelAnimationFrame(animFrameRef.current);
+      }
+
+      if (!closing) {
+        if (closeEnvBackRef.current) closeEnvBackRef.current.style.opacity = '0';
+        if (closeEnvFrontRef.current) closeEnvFrontRef.current.style.opacity = '0';
       }
 
       const startedAt = performance.now();
@@ -621,10 +771,12 @@ export const PhotoLightbox: React.FC<Props> = ({
       const step = (now: number) => {
         const raw = Math.min(1, (now - startedAt) / duration);
         if (closing) {
-          const easedPos = easeInOutCubic(raw);
-          const easedSpin = easeInOutCubic(raw);
           const liveOrigin = getCurrentOrigin() ?? origin;
-          applyPolaroidTransform(liveOrigin, 1 - easedPos, easedSpin, raw, true);
+          if (prefersReducedMotion) {
+            applyPolaroidTransform(liveOrigin, 0, 1, 1, true);
+          } else {
+            applyCloseEnvelopeFrame(liveOrigin, raw);
+          }
         } else if (useUnbox) {
           applyUnboxFrame(origin, raw);
         } else {
@@ -651,6 +803,7 @@ export const PhotoLightbox: React.FC<Props> = ({
     [
       applyPolaroidTransform,
       applyUnboxFrame,
+      applyCloseEnvelopeFrame,
       closeDuration,
       openDuration,
       isFirstOpen,
@@ -1066,6 +1219,45 @@ export const PhotoLightbox: React.FC<Props> = ({
         </>
       )}
 
+      {/* SEAMLESS CLOSE BACK LAYER: Opened Crimson-Lined Envelope Back Flap sitting behind the tucking Polaroid */}
+      <div
+        ref={closeEnvBackRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute z-[50]"
+        style={{
+          width: '216px',
+          height: '330px',
+          opacity: 0,
+          willChange: 'transform, opacity',
+        }}
+      >
+        <OpenedEnvelopeBackSvg style={giftStyle} isSpecial={hasCinemaTitle} />
+        {/* Exact cover Polaroid thumbnail that cross-fades in once tucked so docking has ZERO flash */}
+        <div
+          ref={closeEnvCoverRef}
+          className="pointer-events-none absolute inset-x-[9%] top-[16%] bottom-[30%] overflow-hidden"
+          style={{ opacity: 0, willChange: 'opacity' }}
+        >
+          {isMultiPhoto && (
+            <div
+              className="absolute inset-x-1 top-1 bottom-2 rounded-[5px] border border-amber-100/75 bg-[#f7f4ec] shadow-md"
+              style={{ transform: 'rotate(6deg) translate(6px, 3px)' }}
+            />
+          )}
+          <div
+            className="relative h-full w-full rounded-[5px] border border-amber-100/90 bg-[#fcfaf5] p-[7px] pb-[20px] shadow-[0_10px_24px_rgba(0,0,0,0.62)]"
+            style={{ transform: 'rotate(-2.2deg)' }}
+          >
+            <img
+              src={photo.url}
+              alt=""
+              className="h-full w-full rounded-[3px] object-cover object-top"
+              draggable={false}
+            />
+          </div>
+        </div>
+      </div>
+
       {/* Double-Sided 3D Flipping Polaroid Container (with subtle fanned stack behind multi-photo packets!) */}
       <div
         ref={cardRef}
@@ -1400,6 +1592,26 @@ export const PhotoLightbox: React.FC<Props> = ({
             <div className="mt-2 h-px w-20 bg-gradient-to-r from-transparent via-amber-200/60 to-transparent" />
           </div>
         </div>
+      </div>
+
+      {/* SEAMLESS CLOSE FRONT LAYER: Starry-Night Foil Envelope Front Pocket gliding in front of the tucking Polaroid */}
+      <div
+        ref={closeEnvFrontRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute z-[52]"
+        style={{
+          width: '216px',
+          height: '330px',
+          opacity: 0,
+          willChange: 'transform, opacity',
+        }}
+      >
+        <OpenedEnvelopeFrontPocketSvg style={giftStyle} isSpecial={hasCinemaTitle} />
+        {isMultiPhoto && (
+          <div className="pointer-events-none absolute -right-2.5 top-6 z-30 rounded-full border border-amber-100/85 bg-gradient-to-br from-amber-200 via-amber-400 to-amber-600 px-2.5 py-1 text-[13px] font-bold leading-none text-amber-950 shadow-[0_3px_12px_rgba(251,191,36,0.72)]">
+            ×{slides.length}
+          </div>
+        )}
       </div>
     </div>
   );
