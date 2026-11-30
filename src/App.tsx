@@ -12,9 +12,13 @@ import {
   PortraitLoadStatus,
 } from './types';
 import { DEFAULT_SETTINGS } from './config/themes';
+import { DEFAULT_PHOTOS } from './config/defaultPhotos';
 import { chimeAudio } from './utils/audio';
 
 const SETTINGS_STORAGE_KEY = 'christmas_tree_settings_v10';
+const DEFAULT_PHOTOS_SIGNATURE = DEFAULT_PHOTOS.map(
+  (p) => `${p.id}|${p.url}|${p.title}|${p.subtitle ?? ''}|${p.author ?? ''}`
+).join(';');
 const PREVIOUS_SETTINGS_STORAGE_KEYS = [
   'christmas_tree_settings_v9',
   'christmas_tree_settings_v8',
@@ -148,9 +152,16 @@ export const App: React.FC = () => {
       if (saved) {
         const savedSettings = JSON.parse(saved);
         delete savedSettings.webcamEnabled;
+        const photosUpToDate = savedSettings.defaultPhotosSignature === DEFAULT_PHOTOS_SIGNATURE;
+        const customUploads: MemoryPhoto[] = Array.isArray(savedSettings.photos)
+          ? savedSettings.photos.filter(
+              (p: MemoryPhoto) => typeof p?.url === 'string' && p.url.startsWith('data:')
+            )
+          : [];
         return {
           ...DEFAULT_SETTINGS,
           ...savedSettings,
+          photos: photosUpToDate ? savedSettings.photos : [...DEFAULT_PHOTOS, ...customUploads],
           themeId: savedSettings.themeId === 'frozen' ? DEFAULT_SETTINGS.themeId : savedSettings.themeId,
           treeState: 'formed',
         };
@@ -169,7 +180,7 @@ export const App: React.FC = () => {
             petalCount: DEFAULT_SETTINGS.petalCount,
             sparkleCount: DEFAULT_SETTINGS.sparkleCount,
             meteorCount: DEFAULT_SETTINGS.meteorCount,
-            photos: DEFAULT_SETTINGS.photos,
+            photos: DEFAULT_PHOTOS,
             themeId: savedSettings.themeId === 'frozen' ? DEFAULT_SETTINGS.themeId : savedSettings.themeId,
             treeState: 'formed',
           };
@@ -264,10 +275,32 @@ export const App: React.FC = () => {
     setPhotoCloseRequest((request) => request + 1);
   }, []);
 
-  // Sync to localStorage
+  // Automatically sync curated DEFAULT_PHOTOS even across live Vite HMR updates!
+  const syncedPhotosSigRef = useRef<string>('');
+  useEffect(() => {
+    if (syncedPhotosSigRef.current === DEFAULT_PHOTOS_SIGNATURE) return;
+    syncedPhotosSigRef.current = DEFAULT_PHOTOS_SIGNATURE;
+    setSettings((prev) => {
+      const currentSig = prev.photos
+        .filter((p) => !p.url.startsWith('data:'))
+        .map((p) => `${p.id}|${p.url}|${p.title}|${p.subtitle ?? ''}|${p.author ?? ''}`)
+        .join(';');
+      if (currentSig === DEFAULT_PHOTOS_SIGNATURE) return prev;
+      const customUploads = prev.photos.filter((p) => p.url.startsWith('data:'));
+      return {
+        ...prev,
+        photos: [...DEFAULT_PHOTOS, ...customUploads],
+      };
+    });
+  }, []);
+
+  // Sync to localStorage (with current curated photos signature)
   useEffect(() => {
     try {
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      localStorage.setItem(
+        SETTINGS_STORAGE_KEY,
+        JSON.stringify({ ...settings, defaultPhotosSignature: DEFAULT_PHOTOS_SIGNATURE })
+      );
     } catch {
       // ignore
     }
