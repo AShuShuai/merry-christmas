@@ -265,6 +265,28 @@ export function makeCrystalSnowflakeSprite(size: number = 48): HTMLCanvasElement
   return cv;
 }
 
+export function makeSnowBokehSprite(size: number = 96): HTMLCanvasElement {
+  const cv = document.createElement('canvas');
+  cv.width = size;
+  cv.height = size;
+  const g = cv.getContext('2d');
+  if (!g) return cv;
+
+  const half = size / 2;
+  // Soft cinematic optical bokeh disc with gentle edge softness (zero ctx.filter cost!)
+  const grad = g.createRadialGradient(half, half, 0, half, half, half);
+  grad.addColorStop(0, 'rgba(255, 252, 245, 0.72)');
+  grad.addColorStop(0.54, 'rgba(246, 248, 255, 0.56)');
+  grad.addColorStop(0.76, 'rgba(255, 240, 210, 0.34)');
+  grad.addColorStop(0.92, 'rgba(230, 240, 255, 0.08)');
+  grad.addColorStop(1, 'rgba(230, 240, 255, 0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(half, half, half, 0, Math.PI * 2);
+  g.fill();
+  return cv;
+}
+
 export function generateSprites(palette: ColorRGB[]): HTMLCanvasElement[] {
   return palette.map((color) => makeSprite(color));
 }

@@ -21,8 +21,17 @@ import {
   makeSunburstRaysSprite,
   makeSnowflakeSprite,
   makeCrystalSnowflakeSprite,
+  makeSnowBokehSprite,
 } from '../engine/sprites';
-import { createProjector } from '../engine/projection';
+import { createProjector, ProjectionResult } from '../engine/projection';
+import {
+  blendIntroToRest,
+  CinematicIntroFrame,
+  evaluateCinematicIntro,
+  getRestingIntroFrame,
+  getWaitingIntroFrame,
+  SKIP_BLEND_DURATION,
+} from '../engine/cinematicIntro';
 import { processPortraitImage } from '../engine/portraitProcessor';
 import type { PortraitTargets } from '../engine/portraitProcessor';
 import { chimeAudio } from '../utils/audio';
@@ -260,7 +269,7 @@ function createGiftModels(): GiftModel[] {
 
 const GIFT_MODELS = createGiftModels();
 
-type Projector = (x: number, y: number, z: number) => { x: number; y: number; z: number; scale: number };
+type Projector = (x: number, y: number, z: number) => ProjectionResult;
 
 function assignPortraitTargets(
   points: TreePoint[],
@@ -373,16 +382,18 @@ function drawGiftModels(
 
     return { gift, origin, projectLocal };
   })
-    .filter(({ origin }) => (layer === 'back' ? origin.z < trunkZ : origin.z >= trunkZ))
+    .filter(({ origin }) => origin.visible && (layer === 'back' ? origin.z < trunkZ : origin.z >= trunkZ))
     .sort((a, b) => a.origin.z - b.origin.z);
 
   if (prepared.length === 0) return;
 
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = alphaMaster;
 
   prepared.forEach(({ gift, origin, projectLocal }) => {
+    const giftAlpha = alphaMaster * origin.depthAlpha;
+    if (giftAlpha <= 0.01) return;
+    ctx.globalAlpha = giftAlpha;
     const hw = gift.width * 0.5;
     const hd = gift.depth * 0.5;
     const h = gift.height;
@@ -544,17 +555,19 @@ function drawTreeDecorations(
   projectFrame: Projector,
   time: number,
   intro: number,
-  scatter: number
+  scatter: number,
+  goldSprite?: HTMLCanvasElement | null,
+  diamondSprite?: HTMLCanvasElement | null
 ) {
-  if (intro <= 0 || scatter >= 0.98) return;
+  if (intro <= 0.01 || scatter >= 0.98) return;
 
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
-  ctx.globalAlpha = intro * (1 - scatter);
+  ctx.globalAlpha = Math.min(1, intro * 1.15) * (1 - scatter);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  const garlandPoints: Array<{ x: number; y: number; z: number; scale: number }> = [];
+  const garlandPoints: ProjectionResult[] = [];
   const segmentCount = 220;
   const visibleSegments = Math.max(2, Math.floor(segmentCount * intro));
   for (let i = 0; i <= visibleSegments; i++) {
@@ -569,7 +582,7 @@ function drawTreeDecorations(
   ctx.beginPath();
   let drawingFront = false;
   garlandPoints.forEach((point) => {
-    if (point.z > 0) {
+    if (point.z > 0 && point.visible) {
       if (!drawingFront) ctx.moveTo(point.x, point.y);
       else ctx.lineTo(point.x, point.y);
       drawingFront = true;
@@ -587,7 +600,7 @@ function drawTreeDecorations(
 
   for (let i = 0; i < garlandPoints.length; i += 7) {
     const point = garlandPoints[i];
-    if (point.z <= 0) continue;
+    if (point.z <= 0 || !point.visible) continue;
     const radius = Math.max(1.8, point.scale * 0.1);
     ctx.fillStyle = i % 2 === 0 ? '#fff1aa' : '#f6c94e';
     ctx.beginPath();
@@ -595,22 +608,58 @@ function drawTreeDecorations(
     ctx.fill();
   }
 
+  // Radiant leading golden spark comet climbing the spiral ribbon during Shot 3!
+  const leadTip = garlandPoints[garlandPoints.length - 1];
+  if (intro > 0.03 && intro < 0.985 && leadTip && leadTip.visible) {
+    const tipFade = Math.min(1, intro * 6) * Math.min(1, (1 - intro) * 8) * leadTip.depthAlpha;
+    if (tipFade > 0.02) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      if (goldSprite) {
+        const gSz = Math.max(26, leadTip.scale * 1.45);
+        ctx.globalAlpha = 0.85 * tipFade;
+        ctx.drawImage(goldSprite, leadTip.x - gSz / 2, leadTip.y - gSz / 2, gSz, gSz);
+      }
+      if (diamondSprite) {
+        const dSz = Math.max(20, leadTip.scale * 1.15);
+        ctx.globalAlpha = 0.95 * tipFade;
+        ctx.drawImage(diamondSprite, leadTip.x - dSz / 2, leadTip.y - dSz / 2, dSz, dSz);
+      }
+      ctx.restore();
+    }
+  }
+
   for (let i = 0; i < 34; i++) {
     const t = 0.1 + (i / 34) * 0.76;
+    if (t > intro * 0.96) continue;
+    const ornReveal = Math.min(1, (intro * 0.96 - t) / 0.12);
     const radius = 6.9 * Math.pow(1 - t, 0.85) + 0.45;
     const angle = i * 2.399 + time * 0.025;
     const point = projectFrame(Math.cos(angle) * radius, -8.75 + t * 14.8, Math.sin(angle) * radius);
-    if (point.z <= 0) continue;
+    if (point.z <= 0 || !point.visible) continue;
 
     const ornamentRadius = Math.max(2.5, point.scale * 0.25);
     const drawSize = ornamentRadius * 3.0;
     const sprite = ORNAMENT_SPRITES[i % ORNAMENT_SPRITES.length];
+    ctx.globalAlpha = Math.min(1, intro * 1.15) * (1 - scatter) * ornReveal * point.depthAlpha;
     ctx.drawImage(sprite, point.x - drawSize / 2, point.y - drawSize / 2, drawSize, drawSize);
   }
   ctx.restore();
 }
 
+export interface IntroUIState {
+  mode: 'waiting' | 'playing' | 'complete';
+  uiAlpha: number;
+  letterboxRatio: number;
+  titleCardOpacity: number;
+  titleText: string;
+  subtitleText: string;
+  shotIndex: number;
+}
+
 export interface CanvasHandle {
+  startIntro: () => void;
+  skipIntro: () => void;
   restartIntro: () => void;
   resetCamera: () => void;
   takeSnapshot: () => void;
@@ -621,6 +670,7 @@ interface Props {
   gestureDeltaX?: number;
   gestureDeltaY?: number;
   onPortraitStatusUpdate?: (status: PortraitLoadStatus, message?: string) => void;
+  onIntroFrameUpdate?: (state: IntroUIState) => void;
   onCameraUpdate?: (
     yaw: number,
     pitch: number,
@@ -638,6 +688,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
     gestureDeltaX = 0,
     gestureDeltaY = 0,
     onPortraitStatusUpdate,
+    onIntroFrameUpdate,
     onCameraUpdate,
   }, ref) => {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -713,7 +764,21 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
   const starburstRaysSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const snowSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const crystalSnowSpriteRef = useRef<HTMLCanvasElement | null>(null);
+  const snowBokehSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const supernovaSpriteRef = useRef<HTMLCanvasElement | null>(null);
+  const vignetteCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement | null }>({
+    key: '',
+    canvas: null,
+  });
+
+  // Cinematic Multi-Shot Intro State Machine (waiting -> playing -> skipping -> complete)
+  const introPhaseRef = useRef<'waiting' | 'playing' | 'skipping' | 'complete'>('waiting');
+  const introElapsedRef = useRef<number>(0);
+  const skipStateRef = useRef<{ from: CinematicIntroFrame; elapsed: number; duration: number } | null>(null);
+  const starSoundPlayedRef = useRef<boolean>(false);
+  const lastIntroUISentRef = useRef<string>('');
+  const onIntroFrameUpdateRef = useRef(onIntroFrameUpdate);
+  onIntroFrameUpdateRef.current = onIntroFrameUpdate;
 
   // Time & Intro tracking
   const startTimeRef = useRef<number>(0);
@@ -965,6 +1030,9 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
     if (!crystalSnowSpriteRef.current) {
       crystalSnowSpriteRef.current = makeCrystalSnowflakeSprite(48);
     }
+    if (!snowBokehSpriteRef.current) {
+      snowBokehSpriteRef.current = makeSnowBokehSprite(96);
+    }
     if (!supernovaSpriteRef.current) {
       const sCv = document.createElement('canvas');
       sCv.width = 256;
@@ -1046,9 +1114,69 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
 
   // Expose controls to parent via ref
   useImperativeHandle(ref, () => ({
+    startIntro: () => {
+      chimeAudio.unlock();
+      const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      manualRotRef.current = { yaw: 0, pitch: 0 };
+      zoomRef.current = 1.0;
+      starSoundPlayedRef.current = false;
+      starSequenceRef.current = 0;
+
+      if (prefersReducedMotion) {
+        // Accessible smooth 0.4s fade straight to full resting Christmas tree
+        skipStateRef.current = {
+          from: getWaitingIntroFrame(lastTimeRef.current || 0),
+          elapsed: 0,
+          duration: 0.4,
+        };
+        introPhaseRef.current = 'skipping';
+        return;
+      }
+
+      chimeAudio.playCinematicOpeningChord();
+      introElapsedRef.current = 0;
+      skipStateRef.current = null;
+      introPhaseRef.current = 'playing';
+    },
+    skipIntro: () => {
+      if (introPhaseRef.current === 'complete' || introPhaseRef.current === 'skipping') return;
+      const fromFrame =
+        introPhaseRef.current === 'waiting'
+          ? getWaitingIntroFrame(lastTimeRef.current || 0)
+          : evaluateCinematicIntro(introElapsedRef.current);
+      skipStateRef.current = {
+        from: fromFrame,
+        elapsed: 0,
+        duration: SKIP_BLEND_DURATION,
+      };
+      introPhaseRef.current = 'skipping';
+    },
     restartIntro: () => {
+      chimeAudio.unlock();
+      const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      manualRotRef.current = { yaw: 0, pitch: 0 };
+      zoomRef.current = 1.0;
+      scatterRef.current = 0;
+      activeChoreographyRef.current = 'idle';
+      starSoundPlayedRef.current = false;
+      starSequenceRef.current = 0;
       introStartRef.current = (performance.now() - startTimeRef.current) / 1000;
       rebuildScene();
+
+      if (prefersReducedMotion) {
+        skipStateRef.current = {
+          from: getWaitingIntroFrame(lastTimeRef.current || 0),
+          elapsed: 0,
+          duration: 0.4,
+        };
+        introPhaseRef.current = 'skipping';
+        return;
+      }
+
+      chimeAudio.playCinematicOpeningChord();
+      introElapsedRef.current = 0;
+      skipStateRef.current = null;
+      introPhaseRef.current = 'playing';
     },
     resetCamera: () => {
       manualRotRef.current = { yaw: 0, pitch: 0 };
@@ -1091,15 +1219,15 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
     burstsRef.current.push(...burstList);
   };
 
-  // Pointer interactions (drag rotation & tap burst)
+  // Pointer interactions (drag rotation & tap burst — locked cleanly during the cinematic intro!)
   const handlePointerDown = (e: React.PointerEvent) => {
-    if (!settings.interactiveRotation) return;
+    if (introPhaseRef.current !== 'complete' || !settings.interactiveRotation) return;
     isDraggingRef.current = true;
     lastPointerRef.current = { x: e.clientX, y: e.clientY };
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
-    if (!isDraggingRef.current || !settings.interactiveRotation) return;
+    if (introPhaseRef.current !== 'complete' || !isDraggingRef.current || !settings.interactiveRotation) return;
     const dx = e.clientX - lastPointerRef.current.x;
     const dy = e.clientY - lastPointerRef.current.y;
     lastPointerRef.current = { x: e.clientX, y: e.clientY };
@@ -1110,6 +1238,10 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
+    if (introPhaseRef.current !== 'complete') {
+      isDraggingRef.current = false;
+      return;
+    }
     if (isDraggingRef.current) {
       // If it was just a click (minimal drag distance), spawn a sparkle burst!
       const cv = canvasRef.current;
@@ -1168,34 +1300,97 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         return;
       }
 
-      // Intro calculation
-      const elapsedSinceIntro = Math.max(0, time - introStartRef.current);
-      let intro = Math.min(1, elapsedSinceIntro / 2.4);
-      intro = 1 - Math.pow(1 - intro, 3);
+      // Evaluate 5-Shot Cinematic Intro State Machine (waiting -> playing -> skipping -> complete)
+      let introFrame: CinematicIntroFrame;
+      if (introPhaseRef.current === 'waiting') {
+        introFrame = getWaitingIntroFrame(time);
+      } else if (introPhaseRef.current === 'playing') {
+        introElapsedRef.current += dt;
+        introFrame = evaluateCinematicIntro(introElapsedRef.current);
+        if (introFrame.starReveal >= 0.04 && !starSoundPlayedRef.current) {
+          starSoundPlayedRef.current = true;
+          chimeAudio.playStarIgnitionChord();
+        }
+        if (introFrame.isComplete) {
+          introPhaseRef.current = 'complete';
+          starSequenceRef.current = 10; // Lock 3D star at full 1.0 brightness with ZERO re-animation!
+        }
+      } else if (introPhaseRef.current === 'skipping' && skipStateRef.current) {
+        skipStateRef.current.elapsed += dt;
+        const p = Math.min(1, skipStateRef.current.elapsed / Math.max(0.05, skipStateRef.current.duration));
+        introFrame = blendIntroToRest(skipStateRef.current.from, p);
+        if (p >= 1) {
+          skipStateRef.current = null;
+          introPhaseRef.current = 'complete';
+          starSequenceRef.current = 10;
+          introFrame = getRestingIntroFrame();
+        }
+      } else {
+        introFrame = getRestingIntroFrame();
+      }
 
-      // Apply AI hand gesture rotation (calibrated for smooth, controlled turning)
+      const isIntroActive = !introFrame.isComplete;
+      const intro = introFrame.treeReveal;
+
+      // Sync overlay UI state cleanly (0 React re-renders per second once intro is complete!)
+      if (onIntroFrameUpdateRef.current) {
+        const uiMode: IntroUIState['mode'] =
+          introPhaseRef.current === 'waiting'
+            ? 'waiting'
+            : introPhaseRef.current === 'complete'
+              ? 'complete'
+              : 'playing';
+        const uiKey = `${uiMode}:${introFrame.uiAlpha.toFixed(2)}:${introFrame.letterboxRatio.toFixed(
+          3
+        )}:${introFrame.titleCardOpacity.toFixed(2)}:${introFrame.shotIndex}`;
+        if (lastIntroUISentRef.current !== uiKey) {
+          lastIntroUISentRef.current = uiKey;
+          onIntroFrameUpdateRef.current({
+            mode: uiMode,
+            uiAlpha: introFrame.uiAlpha,
+            letterboxRatio: introFrame.letterboxRatio,
+            titleCardOpacity: introFrame.titleCardOpacity,
+            titleText: introFrame.titleText,
+            subtitleText: introFrame.subtitleText,
+            shotIndex: introFrame.shotIndex,
+          });
+        }
+      }
+
+      // Apply AI hand gesture rotation ONLY after cinematic intro completes!
       const gDx = gestureRef.current.dx;
       const gDy = gestureRef.current.dy;
       gestureRef.current = { dx: 0, dy: 0 };
-      if (gDx !== 0) {
-        manualRotRef.current.yaw += gDx * 1.85;
-      }
-      if (gDy !== 0) {
-        manualRotRef.current.pitch = Math.max(
-          -0.42,
-          Math.min(0.42, manualRotRef.current.pitch - gDy * 1.2)
-        );
+      if (!isIntroActive) {
+        if (gDx !== 0) {
+          manualRotRef.current.yaw += gDx * 1.85;
+        }
+        if (gDy !== 0) {
+          manualRotRef.current.pitch = Math.max(
+            -0.42,
+            Math.min(0.42, manualRotRef.current.pitch - gDy * 1.2)
+          );
+        }
       }
 
-      // Camera Angle & Zoom
-      const effFocal = focal * zoomRef.current;
+      // Camera Angle, Rig & Zoom (exact C1 continuity on yaw at t = 11.6s -> ZERO snap, ZERO brake!)
+      const effFocal = focal * (isIntroActive ? introFrame.zoom : zoomRef.current);
       const autoAngle = frameSettings.autoRotate ? time * frameSettings.rotationSpeed + Math.sin(time * 0.4) * 0.1 : 0;
-      const yaw = autoAngle + manualRotRef.current.yaw;
-      const pitch = manualRotRef.current.pitch;
-      const projectFrame = createProjector(yaw, pitch, w, h, effFocal);
+      const liveYaw = autoAngle + manualRotRef.current.yaw;
+      const yaw = isIntroActive ? liveYaw + introFrame.yawOffset : liveYaw;
+      const pitch = isIntroActive ? introFrame.pitch : manualRotRef.current.pitch;
+      const cameraRig = isIntroActive
+        ? {
+            camX: introFrame.camX,
+            camY: introFrame.camY,
+            camD: introFrame.camD,
+            roll: introFrame.roll,
+          }
+        : undefined;
+      const projectFrame = createProjector(yaw, pitch, w, h, effFocal, cameraRig);
 
       const hasPortrait = portraitTargetsRef.current !== null;
-      const targetScatter = frameSettings.treeState === 'dispersed' && hasPortrait ? 1 : 0;
+      const targetScatter = !isIntroActive && frameSettings.treeState === 'dispersed' && hasPortrait ? 1 : 0;
 
       // Lock active morph choreography until scatter settles cleanly at 0 or 1 so reversing mid-animation
       // smoothly glides particles back from their EXACT live positions with ZERO teleportation!
@@ -1233,9 +1428,10 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       }
       const portraitProgress = hasPortrait ? scatter : 0;
       const portraitClarity = 1 - portraitProgress;
-      const particleProjectFrame = hasPortrait
-        ? createProjector(yaw * (1 - portraitProgress), pitch * (1 - portraitProgress), w, h, effFocal)
-        : projectFrame;
+      const particleProjectFrame =
+        hasPortrait && !isIntroActive
+          ? createProjector(yaw * (1 - portraitProgress), pitch * (1 - portraitProgress), w, h, effFocal)
+          : projectFrame;
       const portraitAspect = portraitTargetsRef.current?.aspect ?? portraitAspectRef.current;
       const targetMaxH = h * 0.78;
       const targetMaxW = w * 0.84;
@@ -1244,26 +1440,28 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       const portraitLeft = (w - portraitWidth) / 2;
       // Shift portrait slightly higher so shoulders fade out gently right above the "Merry Christmas" text
       const portraitTop = Math.max(h * 0.015, (h * 0.84 - portraitHeight) / 2);
-      if (frameSettings.treeState !== 'formed' || !frameSettings.showStar) {
+      if (isIntroActive) {
+        starSequenceRef.current = 0;
+      } else if (frameSettings.treeState !== 'formed' || !frameSettings.showStar) {
         starSequenceRef.current = 0;
       } else if (scatter < 0.06 && intro >= 0.9) {
         starSequenceRef.current += dt;
       }
 
-      // Keep the DOM photo overlay silky (~30fps while portrait/photos are visible, 0fps when tree is closed!)
+      // Keep the DOM photo overlay silky (~30fps while portrait/photos are visible, 0fps during intro or closed tree!)
+      const overlayIntro = isIntroActive ? 0 : 1;
       const lastSent = lastCameraSentRef.current;
       const photosActiveOrTransitioning =
         scatter > 0.08 ||
         lastSent.scatter > 0.08 ||
-        intro < 0.99 ||
-        lastSent.intro < 0.99 ||
+        overlayIntro !== lastSent.intro ||
         lastSent.w !== w ||
         lastSent.h !== h;
       const cameraIntervalMs = scatter > 0.25 ? 32 : 66;
       if (photosActiveOrTransitioning && currentTimeMs - lastCameraUpdateRef.current >= cameraIntervalMs) {
-        onCameraUpdateRef.current?.(yaw, pitch, w, h, effFocal, scatter, intro);
+        onCameraUpdateRef.current?.(yaw, pitch, w, h, effFocal, scatter, overlayIntro);
         lastCameraUpdateRef.current = currentTimeMs;
-        lastCameraSentRef.current = { w, h, scatter, intro };
+        lastCameraSentRef.current = { w, h, scatter, intro: overlayIntro };
       }
 
       // 1. Background
@@ -1337,8 +1535,42 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         }
       }
 
+      // 3b. Shot 1 Solitary Descending Golden Spark Streak gliding gently down the night sky
+      if (isIntroActive && introFrame.shotIndex === 1 && introElapsedRef.current > 0.15) {
+        const sT = Math.min(1, (introElapsedRef.current - 0.15) / 2.25);
+        const sEase = 1 - Math.pow(1 - sT, 2.2);
+        const sx = w * 0.52 + Math.sin(sT * Math.PI * 1.4) * (w * 0.08);
+        const sy = h * (0.06 + sEase * 0.68);
+        const sAlpha = Math.sin(Math.min(1, sT * 1.15) * Math.PI) * 0.92;
+        if (sAlpha > 0.02) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const tailLen = Math.min(h * 0.14, 95);
+          const streakGrad = ctx.createLinearGradient(sx, sy - tailLen, sx, sy);
+          streakGrad.addColorStop(0, 'rgba(253, 224, 71, 0)');
+          streakGrad.addColorStop(0.65, `rgba(253, 224, 71, ${(0.38 * sAlpha).toFixed(3)})`);
+          streakGrad.addColorStop(1, `rgba(255, 251, 235, ${(0.95 * sAlpha).toFixed(3)})`);
+          ctx.strokeStyle = streakGrad;
+          ctx.lineWidth = 2.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sx - Math.cos(sT * Math.PI * 1.4) * 14, sy - tailLen);
+          ctx.lineTo(sx, sy);
+          ctx.stroke();
+
+          const gSpr = goldSparkSpriteRef.current || sprites[0];
+          const dSpr = diamondStarSpriteRef.current;
+          ctx.globalAlpha = sAlpha;
+          ctx.drawImage(gSpr, sx - 20, sy - 20, 40, 40);
+          if (dSpr) {
+            ctx.drawImage(dSpr, sx - 16, sy - 16, 32, 32);
+          }
+          ctx.restore();
+        }
+      }
+
       // 4. Ground Glow (pre-rendered offscreen sprite — zero per-frame radial gradients!)
-      if (frameSettings.showGroundGlow && scatter < 0.65) {
+      if (frameSettings.showGroundGlow && scatter < 0.65 && introFrame.giftsAlpha > 0.01) {
         const ggKey = `${frameTheme.id}:${frameTheme.groundGlow.inner}`;
         if (groundGlowCacheRef.current.key !== ggKey) {
           const gCv = document.createElement('canvas');
@@ -1358,15 +1590,17 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         const gCanvas = groundGlowCacheRef.current.canvas;
         if (gCanvas) {
           const pGlow = projectFrame(0, -10.2, 0);
-          const pulse = 1 + 0.14 * Math.sin(time * 1.6);
-          const R = effFocal * 0.44 * pulse;
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = Math.max(0, 1 - scatter * 1.5);
-          ctx.translate(w / 2, pGlow.y);
-          ctx.scale(1, 0.17);
-          ctx.drawImage(gCanvas, -R, -R, R * 2, R * 2);
-          ctx.restore();
+          if (pGlow.visible) {
+            const pulse = 1 + 0.14 * Math.sin(time * 1.6);
+            const R = pGlow.scale * 15.0 * pulse;
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = Math.max(0, 1 - scatter * 1.5) * introFrame.giftsAlpha * pGlow.depthAlpha;
+            ctx.translate(pGlow.x, pGlow.y);
+            ctx.scale(1, 0.17);
+            ctx.drawImage(gCanvas, -R, -R, R * 2, R * 2);
+            ctx.restore();
+          }
         }
       }
 
@@ -1576,7 +1810,8 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       }
 
       // 4c. True 3D Painter's Order at Tree Base: Back Gifts -> Sculpted Wooden Trunk -> Front Gifts!
-      if (scatter < 0.14 && intro > 0.05) {
+      const baseRevealAlpha = isIntroActive ? introFrame.giftsAlpha : intro;
+      if (scatter < 0.14 && baseRevealAlpha > 0.05) {
         const trunkCenterRef = projectFrame(0, -9.8, 0);
         const trunkZ = trunkCenterRef.z;
 
@@ -1587,23 +1822,24 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
           goldSparkSpriteRef.current || sprites[0],
           diamondStarSpriteRef.current,
           time,
-          intro,
+          baseRevealAlpha,
           scatter,
           'back',
           trunkZ
         );
 
         // Pass 2: Sculpted 3D Tapered Wooden Trunk
-        const trunkAlpha = Math.max(0, 1 - scatter / 0.14) * Math.min(1, intro * 1.4);
-        const revealTopY = -10.3 + Math.min(1, intro * 1.35) * 3.1;
+        const trunkAlpha = Math.max(0, 1 - scatter / 0.14) * Math.min(1, baseRevealAlpha * 1.4) * trunkCenterRef.depthAlpha;
+        const revealTopY = -10.3 + Math.min(1, baseRevealAlpha * 1.35) * 3.1;
         const baseCenter = projectFrame(0, -10.35, 0);
         const topCenter = projectFrame(0, revealTopY, 0);
         const baseHalfW = Math.max(10, baseCenter.scale * 0.88);
         const topHalfW = Math.max(6, topCenter.scale * 0.50);
 
-        ctx.save();
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = trunkAlpha;
+        if (trunkCenterRef.visible && baseCenter.visible && topCenter.visible && trunkAlpha > 0.01) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = trunkAlpha;
 
         // Soft grounding shadow ellipse directly under the roots
         ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
@@ -1668,17 +1904,18 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         rimGrad.addColorStop(0.45, 'rgba(0, 0, 0, 0)');
         rimGrad.addColorStop(1, 'rgba(255, 198, 92, 0.22)'); // warm ground light reflection
         ctx.fillStyle = rimGrad;
-        ctx.fillRect(
-          baseCenter.x - baseHalfW * 1.4,
-          topCenter.y - 4,
-          baseHalfW * 2.8,
-          baseCenter.y - topCenter.y + baseHalfW * 0.5
-        );
-        ctx.restore();
+          ctx.fillRect(
+            baseCenter.x - baseHalfW * 1.4,
+            topCenter.y - 4,
+            baseHalfW * 2.8,
+            baseCenter.y - topCenter.y + baseHalfW * 0.5
+          );
+          ctx.restore();
+        }
 
         // Delicate warm golden stardust motes spiraling gently around the wooden trunk base
         const trunkDustSprite = goldSparkSpriteRef.current || sprites[0];
-        if (trunkDustSprite) {
+        if (trunkDustSprite && trunkAlpha > 0.01) {
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
           for (let d = 0; d < 22; d++) {
@@ -1687,10 +1924,10 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
             const dAng = d * 1.95 + time * 0.65;
             const dRad = 0.95 - dtFrac * 0.34;
             const dp = projectFrame(Math.cos(dAng) * dRad, dY, Math.sin(dAng) * dRad);
-            if (dp.z < -0.5) continue;
+            if (!dp.visible || dp.z < -0.5) continue;
             const tw = 0.45 + 0.55 * Math.sin(time * 3.8 + d * 2.1);
             const sz = Math.max(2.2, dp.scale * (0.14 + 0.1 * tw));
-            ctx.globalAlpha = trunkAlpha * (0.28 + 0.45 * tw);
+            ctx.globalAlpha = trunkAlpha * dp.depthAlpha * (0.28 + 0.45 * tw);
             ctx.drawImage(trunkDustSprite, dp.x - sz / 2, dp.y - sz / 2, sz, sz);
           }
           ctx.restore();
@@ -1703,7 +1940,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
           goldSparkSpriteRef.current || sprites[0],
           diamondStarSpriteRef.current,
           time,
-          intro,
+          baseRevealAlpha,
           scatter,
           'front',
           trunkZ
@@ -1771,26 +2008,42 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         let treeY = centerY;
         let depth = 0.5;
         let treeSize = 1.0;
+        let nearDepthAlpha = 1.0;
+        let boughReveal = 1.0;
 
         // 3D Tree Projection (always available during closing reunion & early opening, skipped when pure portrait!)
         if (!isTemp && !isPurePortrait && (isClosing || localP < 0.62)) {
+          if (isIntroActive) {
+            boughReveal = Math.max(0, Math.min(1, (intro * 1.18 - pt.t) / 0.22));
+            if (boughReveal <= 0.005) return;
+          }
           const p = particleProjectFrame(pt.x * breathe, pt.y, pt.z * breathe);
-          const px = centerX + (p.x - centerX) * intro;
-          const py = h / 2 + (p.y - h / 2) * intro;
-          treeX = pt.sx + (px - pt.sx) * intro;
-          treeY = pt.sy + (py - pt.sy) * intro;
+          if (!p.visible) return;
+          nearDepthAlpha = p.depthAlpha;
 
-          if (gathering > 0.001) {
-            const swirl = pt.phase + time * (1.5 + pt.t);
-            treeX += Math.sin(swirl) * gathering;
-            treeY += Math.cos(swirl * 1.35) * gathering * 0.72;
+          if (isIntroActive) {
+            // Keep true 3D spatial anchor during cinematic multi-shot camera flights!
+            treeX = p.x;
+            treeY = p.y;
+          } else {
+            const px = centerX + (p.x - centerX) * intro;
+            const py = h / 2 + (p.y - h / 2) * intro;
+            treeX = pt.sx + (px - pt.sx) * intro;
+            treeY = pt.sy + (py - pt.sy) * intro;
+
+            if (gathering > 0.001) {
+              const swirl = pt.phase + time * (1.5 + pt.t);
+              treeX += Math.sin(swirl) * gathering;
+              treeY += Math.cos(swirl * 1.35) * gathering * 0.72;
+            }
           }
 
           depth = Math.max(0, Math.min(1, (p.z + 8) / 15));
           const twinkle = 0.5 + 0.5 * Math.sin(time * 4 + pt.phase);
           const waveTwinkle = 0.5 + 0.5 * Math.sin(time * 3.5 - pt.t * 26);
           const spark = Math.pow(Math.max(0, Math.sin(time * 2.2 + pt.phase * 2)), 16);
-          treeSize = pt.base * p.scale * (0.8 + 0.4 * twinkle + 0.3 * waveTwinkle + 0.5 * spark);
+          const boughPulse = isIntroActive && boughReveal < 0.99 ? 1 + Math.sin(boughReveal * Math.PI) * 0.45 : 1;
+          treeSize = pt.base * p.scale * (0.8 + 0.4 * twinkle + 0.3 * waveTwinkle + 0.5 * spark) * boughPulse;
         }
 
         let cx = treeX;
@@ -2082,7 +2335,8 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
             const twinkle = 0.5 + 0.5 * Math.sin(time * 4 + pt.phase);
             const spark = Math.pow(Math.max(0, Math.sin(time * 2.2 + pt.phase * 2)), 16);
             const glow = (0.4 + 0.35 * twinkle + 0.6 * spark) * heartbeat;
-            const treeAlpha = Math.min(1, glow * (0.4 + 0.6 * depth) * pt.fade * (0.4 + 0.6 * intro));
+            const revealMult = isIntroActive ? boughReveal : 0.4 + 0.6 * intro;
+            const treeAlpha = Math.min(1, glow * (0.4 + 0.6 * depth) * pt.fade * revealMult * nearDepthAlpha);
             if (treeAlpha > 0.005) {
               ctx.globalAlpha = treeAlpha;
               const originalSprite = sprites[pt.c] || sprites[0];
@@ -2279,8 +2533,10 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         }
       };
 
-      for (let i = 0; i < pts.length; i++) {
-        renderParticle(pts[i], i, false);
+      if (!isIntroActive || intro > 0.002) {
+        for (let i = 0; i < pts.length; i++) {
+          renderParticle(pts[i], i, false);
+        }
       }
 
       if (portraitProgress > 0 && tempPts.length > 0 && (!isClosing || tempReturnFactor > 0.005)) {
@@ -2364,11 +2620,20 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       }
 
       if (frameTheme.id === 'snowglobe' && scatter < 0.1) {
-        drawTreeDecorations(ctx, projectFrame, time, intro, scatter);
+        drawTreeDecorations(
+          ctx,
+          projectFrame,
+          time,
+          isIntroActive ? introFrame.garlandProgress : intro,
+          scatter,
+          goldSparkSprite,
+          diamondStarSprite
+        );
       }
 
       // 6. Orbiting Points (fairy dust)
-      if (frameSettings.showOrbits && scatter < 0.2) {
+      const orbitReveal = isIntroActive ? introFrame.treeReveal : 1;
+      if (frameSettings.showOrbits && scatter < 0.2 && orbitReveal > 0.01) {
         ctx.globalCompositeOperation = 'lighter';
         const orbits = orbitPointsRef.current;
         for (let i = 0; i < orbits.length; i++) {
@@ -2376,18 +2641,20 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
           const a = o.a0 + time * o.spd;
           const yy = o.y + Math.sin(time * o.ws + o.ph) * 0.6;
           const p = projectFrame(Math.cos(a) * o.r, yy, Math.sin(a) * o.r);
+          if (!p.visible) continue;
           const tw = 0.5 + 0.5 * Math.sin(time * 3 + o.ph);
           const size = o.size * p.scale * (0.8 + 0.5 * tw);
-          ctx.globalAlpha = (0.35 + 0.5 * tw) * 0.85 * portraitClarity;
+          ctx.globalAlpha = (0.35 + 0.5 * tw) * 0.85 * portraitClarity * p.depthAlpha * orbitReveal;
           const spr = sprites[o.c] || sprites[0];
           ctx.drawImage(spr, p.x - size / 2, p.y - size / 2, size, size);
         }
       }
 
-      // 7. Poetic Multi-Depth Christmas Snowfall (soft puffs + 6-point winter crystals + foreground snow bokeh!)
+      // 7. Poetic Multi-Depth Christmas Snowfall + Zero-Cost Pre-Rendered Cinema Foreground Bokeh (Shot 1 & Shot 2!)
       if (frameSettings.showPetals) {
         const snowSprite = snowSpriteRef.current;
         const crystalSprite = crystalSnowSpriteRef.current;
+        const bokehSprite = snowBokehSpriteRef.current;
         const flakes = snowflakesRef.current;
         if (snowSprite && flakes.length > 0) {
           ctx.save();
@@ -2398,23 +2665,28 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
           const faceMaskRy = Math.max(140, portraitHeight * 0.46);
           const faceCenterX = portraitLeft + portraitWidth * 0.5;
           const faceCenterY = portraitTop + portraitHeight * 0.44;
+          const bokehAmt = introFrame.bokehIntensity;
+          const snowMult = introFrame.snowIntensity;
 
           for (let i = 0; i < flakes.length; i++) {
             const f = flakes[i];
-            f.y += f.speedY * dt;
-            f.x += (breezeX * (f.layer === 'far' ? 0.45 : f.layer === 'mid' ? 0.85 : 1.15) +
+            const isNearBokeh = bokehAmt > 0.01 && f.layer === 'near' && bokehSprite !== null;
+            const parallaxMult = isNearBokeh ? 1 + 0.65 * bokehAmt : 1;
+            f.y += f.speedY * parallaxMult * dt;
+            f.x += (breezeX * (f.layer === 'far' ? 0.45 : f.layer === 'mid' ? 0.85 : 1.15 * parallaxMult) +
               Math.sin(time * f.driftFreq + f.phase) * f.driftAmp) * dt;
             if (f.isCrystal) {
               f.rot += f.rotSpeed * dt;
             }
 
             // Seamless wrap around viewport edges
-            if (f.y > h + f.size) {
-              f.y = -f.size;
+            const wrapPad = isNearBokeh ? f.size * 3.4 : f.size;
+            if (f.y > h + wrapPad) {
+              f.y = -wrapPad;
               f.x = rand(w);
             }
-            if (f.x < -f.size * 2) f.x = w + f.size;
-            else if (f.x > w + f.size * 2) f.x = -f.size;
+            if (f.x < -wrapPad * 2) f.x = w + wrapPad;
+            else if (f.x > w + wrapPad * 2) f.x = -wrapPad;
 
             // When Chiara's portrait is open, keep snow softly falling along the night sky edges
             // while gently parting away from her central face so her portrait stays 100% unobstructed!
@@ -2429,67 +2701,120 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
             }
 
             const shimmer = 0.82 + 0.18 * Math.sin(time * 2.1 + f.phase * 1.7);
-            const alpha = f.alpha * shimmer * portraitFade;
+            const alpha = Math.min(1, f.alpha * shimmer * portraitFade * snowMult);
             if (alpha <= 0.01) continue;
 
-            ctx.globalAlpha = alpha;
-            if (f.isCrystal && crystalSprite) {
-              ctx.save();
-              ctx.translate(f.x, f.y);
-              ctx.rotate(f.rot);
-              ctx.drawImage(crystalSprite, -f.size / 2, -f.size / 2, f.size, f.size);
-              ctx.restore();
+            if (isNearBokeh && bokehSprite) {
+              // Zero-FPS-cost optical foreground bokeh (2.3x..3.2x pre-rendered soft disc, 0.15..0.24 alpha!)
+              const bokehScale = 2.35 + (i % 4) * 0.28;
+              const bSize = f.size * (1 + (bokehScale - 1) * bokehAmt);
+              const bAlpha = (0.15 + 0.1 * ((i % 3) / 2)) * shimmer * bokehAmt;
+              ctx.globalAlpha = bAlpha;
+              ctx.drawImage(bokehSprite, f.x - bSize / 2, f.y - bSize / 2, bSize, bSize);
+              if (bokehAmt < 0.85) {
+                // Blend smoothly back into crisp snowflakes as bokeh fades out into Shot 3
+                ctx.globalAlpha = alpha * (1 - bokehAmt);
+                ctx.drawImage(snowSprite, f.x - f.size / 2, f.y - f.size / 2, f.size, f.size);
+              }
             } else {
-              ctx.drawImage(snowSprite, f.x - f.size / 2, f.y - f.size / 2, f.size, f.size);
+              ctx.globalAlpha = alpha;
+              if (f.isCrystal && crystalSprite) {
+                ctx.save();
+                ctx.translate(f.x, f.y);
+                ctx.rotate(f.rot);
+                ctx.drawImage(crystalSprite, -f.size / 2, -f.size / 2, f.size, f.size);
+                ctx.restore();
+              } else {
+                ctx.drawImage(snowSprite, f.x - f.size / 2, f.y - f.size / 2, f.size, f.size);
+              }
             }
           }
           ctx.restore();
         }
       }
 
-      // 8. Gather light from the roots toward the treetop, then reveal the top star.
+      // 8. Gather light from the roots/summit toward the treetop, then reveal the 3D volumetric top star.
       const starSequenceTime = starSequenceRef.current;
       const gatherDuration = 0.4;
-      if (
-        frameSettings.showStar &&
-        frameSettings.treeState === 'formed' &&
+      const showIntroGather =
+        isIntroActive &&
+        introFrame.starGatherProgress > 0.002 &&
+        introFrame.starGatherProgress < 0.998;
+      const showLiveGather =
+        !isIntroActive &&
         starSequenceTime > 0 &&
-        starSequenceTime < gatherDuration
-      ) {
+        starSequenceTime < gatherDuration;
+
+      if (frameSettings.showStar && frameSettings.treeState === 'formed' && (showIntroGather || showLiveGather)) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         const moteCount = 22;
-        const launchSpan = 0.2;
-        const travelDuration = 0.24;
-        for (let i = 0; i < moteCount; i++) {
-          const launchTime = (i / (moteCount - 1)) * launchSpan;
-          const age = starSequenceTime - launchTime;
-          if (age < 0 || age > travelDuration) continue;
+        if (showIntroGather) {
+          const gp = introFrame.starGatherProgress;
+          const goldSpr = goldSparkSpriteRef.current || sprites[0];
+          const whiteSpr = starlightSpriteRef.current || sprites[0];
+          for (let i = 0; i < moteCount; i++) {
+            const launch = (i / (moteCount - 1)) * 0.42;
+            const localP = (gp - launch) / 0.58;
+            if (localP <= 0 || localP >= 1) continue;
+            const eased = 1 - Math.pow(1 - localP, 2.4);
+            // Spiraling golden light motes converging tightly onto the treetop star (y = 6.95)
+            const startR = 3.2 + (i % 5) * 0.55;
+            const orbitRadius = startR * Math.pow(1 - eased, 1.35);
+            const angle = i * 2.399 + eased * 4.2 + time * 1.4;
+            const startY = 1.8 + (i % 6) * 0.65;
+            const moteY = startY + (6.95 - startY) * eased;
+            const mote = projectFrame(
+              Math.cos(angle) * orbitRadius,
+              moteY,
+              Math.sin(angle) * orbitRadius
+            );
+            if (!mote.visible) continue;
+            const fade = Math.sin(localP * Math.PI);
+            const size = Math.max(3, mote.scale * (0.19 - 0.06 * eased));
+            ctx.globalAlpha =
+              fade * (0.78 + 0.22 * Math.sin(time * 12 + i)) * mote.depthAlpha;
+            ctx.drawImage(i % 3 === 0 ? whiteSpr : goldSpr, mote.x - size / 2, mote.y - size / 2, size, size);
+          }
+        } else {
+          const launchSpan = 0.2;
+          const travelDuration = 0.24;
+          for (let i = 0; i < moteCount; i++) {
+            const launchTime = (i / (moteCount - 1)) * launchSpan;
+            const age = starSequenceTime - launchTime;
+            if (age < 0 || age > travelDuration) continue;
 
-          const travel = age / travelDuration;
-          const easedTravel = 1 - Math.pow(1 - travel, 2);
-          const treeProgress = easedTravel;
-          const treeRadius = 6.9 * Math.pow(1 - treeProgress, 0.85) + 0.45;
-          const angle = i * 2.399 + time * 0.7;
-          const orbitRadius = treeRadius * (0.72 + 0.12 * Math.sin(age * 13 + i));
-          const moteY = -9 + treeProgress * 16.7;
-          const mote = projectFrame(
-            Math.cos(angle) * orbitRadius,
-            moteY,
-            Math.sin(angle) * orbitRadius
-          );
-          const fadeIn = Math.min(1, age / 0.12);
-          const fadeOut = Math.min(1, (travelDuration - age) / 0.12);
-          const size = Math.max(2, mote.scale * 0.13);
+            const travel = age / travelDuration;
+            const easedTravel = 1 - Math.pow(1 - travel, 2);
+            const treeProgress = easedTravel;
+            const treeRadius = 6.9 * Math.pow(1 - treeProgress, 0.85) + 0.45;
+            const angle = i * 2.399 + time * 0.7;
+            const orbitRadius = treeRadius * (0.72 + 0.12 * Math.sin(age * 13 + i));
+            const moteY = -9 + treeProgress * 16.7;
+            const mote = projectFrame(
+              Math.cos(angle) * orbitRadius,
+              moteY,
+              Math.sin(angle) * orbitRadius
+            );
+            if (!mote.visible) continue;
+            const fadeIn = Math.min(1, age / 0.12);
+            const fadeOut = Math.min(1, (travelDuration - age) / 0.12);
+            const size = Math.max(2, mote.scale * 0.13);
 
-          ctx.globalAlpha = Math.max(0, Math.min(fadeIn, fadeOut)) * (0.75 + 0.25 * Math.sin(time * 10 + i));
-          ctx.drawImage(sprites[0], mote.x - size / 2, mote.y - size / 2, size, size);
+            ctx.globalAlpha =
+              Math.max(0, Math.min(fadeIn, fadeOut)) *
+              (0.75 + 0.25 * Math.sin(time * 10 + i)) *
+              mote.depthAlpha;
+            ctx.drawImage(sprites[0], mote.x - size / 2, mote.y - size / 2, size, size);
+          }
         }
         ctx.restore();
       }
 
       const starAppearDuration = 0.42;
-      const starReveal = Math.max(0, Math.min(1, (starSequenceTime - gatherDuration) / starAppearDuration));
+      const starReveal = isIntroActive
+        ? introFrame.starReveal
+        : Math.max(0, Math.min(1, (starSequenceTime - gatherDuration) / starAppearDuration));
       if (frameSettings.showStar && frameSettings.treeState === 'formed' && starReveal > 0 && scatter < 0.12) {
         const starKey = `v3-particles:${frameTheme.id}:${Math.round(focal / 40)}`;
         if (starCacheRef.current.key !== starKey) {
@@ -2526,15 +2851,53 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
 
         // 1. Soft warm radial stardust glow behind the 3D particle star (no hard spikes or vector lines!)
         const { haloCanvas } = starCacheRef.current;
-        if (haloCanvas) {
-          const haloPulse = (1 + 0.12 * Math.sin(time * 2.4)) * zoomRef.current * appearScale;
+        if (haloCanvas && pStarCenter.visible) {
+          const haloPulse = (1 + 0.12 * Math.sin(time * 2.4)) * (isIntroActive ? introFrame.zoom : zoomRef.current) * appearScale;
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = starAlphaMaster * 0.72;
+          ctx.globalAlpha = starAlphaMaster * 0.72 * pStarCenter.depthAlpha;
           ctx.translate(pStarCenter.x, pStarCenter.y);
           ctx.scale(haloPulse, haloPulse);
           ctx.drawImage(haloCanvas, -haloCanvas.width / 2, -haloCanvas.height / 2);
           ctx.restore();
+        }
+
+        // 1b. Shot 4 Cinematic Warm Golden Anamorphic Ignition Flare across the treetop star
+        if (isIntroActive && pStarCenter.visible && starReveal > 0.02 && starReveal < 0.995) {
+          const flarePeak = Math.sin(Math.min(1, starReveal) * Math.PI);
+          if (flarePeak > 0.01) {
+            const streakHalfW = Math.min(w * 0.56, pStarCenter.scale * 4.8 * (0.65 + 0.55 * flarePeak));
+            const streakH = Math.max(4, pStarCenter.scale * 0.24);
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const streakGrad = ctx.createLinearGradient(
+              pStarCenter.x - streakHalfW,
+              pStarCenter.y,
+              pStarCenter.x + streakHalfW,
+              pStarCenter.y
+            );
+            streakGrad.addColorStop(0, 'rgba(255, 210, 120, 0)');
+            streakGrad.addColorStop(0.28, `rgba(255, 224, 150, ${(0.28 * flarePeak).toFixed(3)})`);
+            streakGrad.addColorStop(0.5, `rgba(255, 252, 232, ${(0.88 * flarePeak).toFixed(3)})`);
+            streakGrad.addColorStop(0.72, `rgba(255, 224, 150, ${(0.28 * flarePeak).toFixed(3)})`);
+            streakGrad.addColorStop(1, 'rgba(255, 210, 120, 0)');
+            ctx.fillStyle = streakGrad;
+            ctx.globalAlpha = pStarCenter.depthAlpha;
+            ctx.fillRect(
+              pStarCenter.x - streakHalfW,
+              pStarCenter.y - streakH * 0.5,
+              streakHalfW * 2,
+              streakH
+            );
+
+            const novaSpr = supernovaSpriteRef.current;
+            if (novaSpr) {
+              const novaSz = pStarCenter.scale * (2.2 + 1.4 * flarePeak);
+              ctx.globalAlpha = 0.55 * flarePeak * pStarCenter.depthAlpha;
+              ctx.drawImage(novaSpr, pStarCenter.x - novaSz / 2, pStarCenter.y - novaSz / 2, novaSz, novaSz);
+            }
+            ctx.restore();
+          }
         }
 
         // 2. Pure 3D Volumetric Stardust Particle Star (rotates naturally in 3D with the tree!)
@@ -2555,6 +2918,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
           const lz = (sp.x * sinS + sp.z * cosS) * appearScale;
 
           const proj = projectFrame(lx, starCenterY + ly, lz);
+          if (!proj.visible) continue;
           const tw = 0.52 + 0.48 * Math.sin(time * (sp.kind === 'core' ? 5.2 : 3.8) + sp.phase);
           const sparkFlash = Math.pow(Math.max(0, Math.sin(time * 2.5 + sp.phase * 2.3)), 10);
           const drawSz = Math.max(2.2, proj.scale * sp.size * (0.88 + 0.36 * tw + 0.45 * sparkFlash));
@@ -2563,13 +2927,13 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
           const useWhite = sp.kind === 'core' || (sp.kind === 'rim' && i % 3 === 0);
           const spr = useWhite ? whiteSpr : goldSpr;
           const baseA = sp.kind === 'halo' ? 0.42 : sp.kind === 'core' ? 0.95 : 0.82;
-          ctx.globalAlpha = Math.min(1, starAlphaMaster * baseA * (0.55 + 0.45 * tw));
+          ctx.globalAlpha = Math.min(1, starAlphaMaster * baseA * (0.55 + 0.45 * tw) * proj.depthAlpha);
           ctx.drawImage(spr, proj.x - drawSz / 2, proj.y - drawSz / 2, drawSz, drawSz);
 
           // Tiny crisp 4-point diamond star glints on star tips & peak flashes
           if (diamondSpr && ((sp.kind === 'rim' && i % 8 === 0) || sparkFlash > 0.55)) {
             const flareSz = drawSz * (1.55 + 0.9 * sparkFlash);
-            ctx.globalAlpha = Math.min(0.95, starAlphaMaster * (0.35 + 0.6 * sparkFlash));
+            ctx.globalAlpha = Math.min(0.95, starAlphaMaster * (0.35 + 0.6 * sparkFlash) * proj.depthAlpha);
             ctx.drawImage(diamondSpr, proj.x - flareSz / 2, proj.y - flareSz / 2, flareSz, flareSz);
           }
         }
@@ -2651,9 +3015,8 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
           const drawLeft = (w - gCache.width) / 2;
           const drawTop = textY - gCache.height / 2;
 
-          // Movie-style left-to-right calligraphy reveal on page load / intro restart (0.35s -> 2.15s)
-          const rawSweep = Math.max(0, Math.min(1, (elapsedSinceIntro - 0.35) / 1.8));
-          const easedSweep = rawSweep * rawSweep * (3 - 2 * rawSweep);
+          // Movie-style left-to-right calligraphy reveal during Shot 5 Grand Reveal (10.1s -> 11.5s)
+          const easedSweep = isIntroActive ? introFrame.greetingAlpha : 1;
 
           if (easedSweep >= 0.999) {
             ctx.globalCompositeOperation = 'source-over';
@@ -2718,6 +3081,66 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         }
       }
 
+      // 11. Cinema Post-FX: Cached Offscreen Vignette & Shot 1 -> Shot 2 Golden Optical Transition Flare
+      if (introFrame.vignetteStrength > 0.008) {
+        const vigKey = `${w}:${h}`;
+        if (vignetteCacheRef.current.key !== vigKey) {
+          const vCv = document.createElement('canvas');
+          vCv.width = w;
+          vCv.height = h;
+          const vCtx = vCv.getContext('2d');
+          if (vCtx) {
+            const outerR = Math.hypot(w * 0.5, h * 0.52);
+            const gVig = vCtx.createRadialGradient(w * 0.5, h * 0.48, outerR * 0.34, w * 0.5, h * 0.48, outerR);
+            gVig.addColorStop(0, 'rgba(1, 3, 10, 0)');
+            gVig.addColorStop(0.62, 'rgba(1, 3, 10, 0.24)');
+            gVig.addColorStop(1, 'rgba(1, 3, 10, 0.88)');
+            vCtx.fillStyle = gVig;
+            vCtx.fillRect(0, 0, w, h);
+          }
+          vignetteCacheRef.current = { key: vigKey, canvas: vCv };
+        }
+        if (vignetteCacheRef.current.canvas) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = introFrame.vignetteStrength;
+          ctx.drawImage(vignetteCacheRef.current.canvas, 0, 0, w, h);
+          ctx.restore();
+        }
+      }
+
+      if (introFrame.shotTransitionFlash > 0.005) {
+        const fl = introFrame.shotTransitionFlash;
+        const cx = w * 0.5;
+        const cy = h * 0.48;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        // Soft warm champagne optical wash hiding the single Shot 1 -> Shot 2 camera cut at peak t = 2.60s
+        ctx.fillStyle = `rgba(255, 224, 158, ${(fl * 0.36).toFixed(3)})`;
+        ctx.fillRect(0, 0, w, h);
+
+        const novaSpr = supernovaSpriteRef.current;
+        if (novaSpr) {
+          const bloomSz = Math.max(w, h) * (0.65 + 0.65 * fl);
+          ctx.globalAlpha = Math.min(1, fl * 0.92);
+          ctx.drawImage(novaSpr, cx - bloomSz / 2, cy - bloomSz / 2, bloomSz, bloomSz);
+        }
+
+        // Sleek horizontal anamorphic lens flare sweep across the frame
+        const streakW = w * (0.75 + 0.45 * fl);
+        const streakH = Math.max(6, h * 0.045 * fl);
+        const lgFlare = ctx.createLinearGradient(cx - streakW / 2, cy, cx + streakW / 2, cy);
+        lgFlare.addColorStop(0, 'rgba(255, 215, 130, 0)');
+        lgFlare.addColorStop(0.28, `rgba(255, 232, 175, ${(fl * 0.52).toFixed(3)})`);
+        lgFlare.addColorStop(0.5, `rgba(255, 253, 240, ${(fl * 0.96).toFixed(3)})`);
+        lgFlare.addColorStop(0.72, `rgba(255, 232, 175, ${(fl * 0.52).toFixed(3)})`);
+        lgFlare.addColorStop(1, 'rgba(255, 215, 130, 0)');
+        ctx.fillStyle = lgFlare;
+        ctx.globalAlpha = 1;
+        ctx.fillRect(cx - streakW / 2, cy - streakH / 2, streakW, streakH);
+        ctx.restore();
+      }
+
       animFrameRef.current = requestAnimationFrame(render);
     };
 
@@ -2730,6 +3153,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
   }, [handleResize]);
 
   const handleWheel = (e: React.WheelEvent) => {
+    if (introPhaseRef.current !== 'complete') return;
     zoomRef.current = Math.max(0.6, Math.min(2.0, zoomRef.current - e.deltaY * 0.001));
   };
 

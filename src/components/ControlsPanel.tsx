@@ -814,8 +814,20 @@ export const ControlsPanel = React.memo<Props>(({
                   })}
                 </div>
 
-                {/* Camera Reset */}
-                <div className="pt-2">
+                {/* Replay Cinematic Intro & Camera Reset */}
+                <div className="pt-2 space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsOpen(false);
+                      onUpdateSettings((prev) => ({ ...prev, treeState: 'formed' }));
+                      canvasRef.current?.restartIntro();
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-amber-400/15 border border-amber-300/40 text-amber-100 hover:bg-amber-400/25 hover:border-amber-300/70 hover:text-white flex items-center justify-center gap-2 transition-all font-semibold"
+                  >
+                    <Sparkles size={14} className="text-amber-300" />
+                    <span>Rivedi Intro Cinematografica</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => canvasRef.current?.resetCamera()}

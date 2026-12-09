@@ -88,6 +88,41 @@ class ChimeAudioEngine {
   }
 
   /**
+   * Explicitly unlocks the Web Audio API context on the user's opening gesture.
+   */
+  public unlock() {
+    try {
+      this.initContext();
+    } catch {
+      // ignore
+    }
+  }
+
+  /**
+   * Warm dreamy cinema harp arpeggio played right as the opening movie intro starts (Shot 1).
+   */
+  public playCinematicOpeningChord() {
+    const notes = [392.0, 523.25, 659.25, 783.99, 987.77]; // G4 -> C5 -> E5 -> G5 -> B5 (Cmaj9)
+    notes.forEach((freq, idx) => {
+      window.setTimeout(() => {
+        this.playChime(freq, 0.085);
+      }, idx * 165);
+    });
+  }
+
+  /**
+   * Radiant celestial starlight chord synced with the 3D Bethlehem Star ignition (Shot 4).
+   */
+  public playStarIgnitionChord() {
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98]; // C5 -> E5 -> G5 -> C6 -> E6 -> G6
+    notes.forEach((freq, idx) => {
+      window.setTimeout(() => {
+        this.playChime(freq, idx >= 4 ? 0.11 : 0.085);
+      }, idx * 85);
+    });
+  }
+
+  /**
    * Plays a delicate ascending crystal music-box shimmer when unwrapping a secret Christmas gift
    */
   public playUnboxFanfare() {
