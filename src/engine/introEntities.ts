@@ -6,7 +6,7 @@
  */
 
 export type IntroParticleColor = 'gold' | 'white' | 'emerald' | 'ruby' | 'ice';
-export type IntroEntityGroup = 'reindeer' | 'snowflake' | 'bells' | 'ornaments';
+export type IntroEntityGroup = 'reindeer' | 'snowflake' | 'bells' | 'ornaments' | 'sleigh';
 
 export interface IntroEntityParticle {
   group: IntroEntityGroup;
@@ -56,6 +56,7 @@ export interface IntroEntityDataset {
   snowflake: IntroEntityParticle[];
   bells: IntroEntityParticle[];
   ornaments: IntroEntityParticle[];
+  sleigh: IntroEntityParticle[];
   shockwave: ShockwaveMote[];
   depthStars: DepthParallaxStar[];
 }
@@ -67,6 +68,9 @@ export const ENTITY_STATIONS = {
   reindeerStart: { x: -24, y: 1.6, z: 22 },
   reindeerEnd: { x: -12, y: 3.4, z: 18 },
   bells: { x: 22, y: 2.2, z: 13 },
+  sleighStart: { x: -14, y: 12.6, z: 8 },
+  sleighEnd: { x: 4.5, y: 11.4, z: 2 },
+  groundImpact: { x: 0, y: -9.5, z: 0 },
 } as const;
 
 function makeRng(seed: number) {
@@ -991,6 +995,345 @@ function buildHolidayOrnaments(rng: () => number): IntroEntityParticle[] {
   return out;
 }
 
+/**
+ * Sculpted 3D Santa Claus on his Vintage Starlight Sleigh (圣诞老人与星光雪橇):
+ * Twin scrolled golden runners, baroque ruby/gold carriage body, seated Santa with
+ * white beard, sweeping ruby hat + diamond pom-pom, raised star-casting arm,
+ * overflowing gift sack, and shimmering sky-runner stardust trails.
+ */
+function buildSantaSleigh(rng: () => number): IntroEntityParticle[] {
+  const out: IntroEntityParticle[] = [];
+
+  const pushPt = (
+    x: number,
+    y: number,
+    z: number,
+    color: IntroParticleColor,
+    size: number,
+    revealOrder: number,
+    accent = false,
+    linkPrev = -1
+  ): number => {
+    const target = sampleTreeTarget(rng, -8.6, 6.4);
+    const idx = out.length;
+    out.push({
+      group: 'sleigh',
+      x,
+      y,
+      z,
+      ...target,
+      color,
+      size,
+      phase: rng() * Math.PI * 2,
+      accent,
+      revealOrder: Math.max(0, Math.min(1, revealOrder)),
+      linkPrev,
+    });
+    return idx;
+  };
+
+  const sampleSideCurve = (
+    p0: Vec2,
+    p1: Vec2,
+    p2: Vec2,
+    p3: Vec2,
+    count: number,
+    z: number,
+    colorFn: (t: number, i: number) => IntroParticleColor,
+    sizeBase: number,
+    revStart: number,
+    revEnd: number,
+    accentTip = false,
+    connect = true
+  ) => {
+    let prev = -1;
+    for (let i = 0; i < count; i++) {
+      const t = count === 1 ? 0.5 : i / (count - 1);
+      const pt = evalCubicBezier(p0, p1, p2, p3, t);
+      prev = pushPt(
+        pt.x,
+        pt.y,
+        z,
+        colorFn(t, i),
+        sizeBase * (0.88 + rng() * 0.32),
+        revStart + (revEnd - revStart) * t,
+        accentTip && i === count - 1,
+        connect ? prev : -1
+      );
+    }
+  };
+
+  // 1. Twin Curled Golden Sleigh Runners + Support Struts (z = ±0.82)
+  for (const side of [-1, 1]) {
+    const zR = side * 0.82;
+    // Long horizontal runner blade curling gracefully upward at the front prow
+    sampleSideCurve(
+      { x: -3.55, y: -1.18 },
+      { x: -0.95, y: -1.24 },
+      { x: 2.35, y: -1.22 },
+      { x: 3.42, y: -0.65 },
+      24,
+      zR,
+      (t) => (t > 0.72 ? 'white' : 'gold'),
+      0.16,
+      0.04,
+      0.45
+    );
+    // Vintage scrolled front spiral tip
+    sampleSideCurve(
+      { x: 3.42, y: -0.65 },
+      { x: 4.15, y: -0.15 },
+      { x: 3.82, y: 0.78 },
+      { x: 3.12, y: 0.42 },
+      12,
+      zR,
+      () => 'white',
+      0.15,
+      0.42,
+      0.58,
+      true
+    );
+    // 3 Golden vertical struts joining runner to sleigh body
+    for (const sx of [-2.25, -0.35, 1.55]) {
+      let prevS = -1;
+      for (let k = 0; k < 4; k++) {
+        const sy = -1.18 + (k / 3) * 0.72;
+        prevS = pushPt(sx, sy, zR * 0.96, 'gold', 0.13, 0.25, false, prevS);
+      }
+    }
+
+    // 2. Sculpted Ruby & Gold Sleigh Carriage Walls (high baroque backrest -> seat dip -> curved prow!)
+    const zBody = side * 0.76;
+    // Upper gilded rim profile
+    sampleSideCurve(
+      { x: -3.25, y: 1.52 },
+      { x: -2.25, y: 1.72 },
+      { x: -1.15, y: 0.35 },
+      { x: 0.35, y: 0.38 },
+      18,
+      zBody,
+      (t) => (t < 0.25 ? 'white' : 'gold'),
+      0.16,
+      0.12,
+      0.46
+    );
+    sampleSideCurve(
+      { x: 0.35, y: 0.38 },
+      { x: 1.48, y: 0.42 },
+      { x: 2.35, y: 0.98 },
+      { x: 2.96, y: 1.08 },
+      15,
+      zBody,
+      (t) => (t > 0.7 ? 'white' : 'gold'),
+      0.16,
+      0.44,
+      0.66,
+      true
+    );
+    // Lower ruby belly curve of sleigh hull
+    sampleSideCurve(
+      { x: -3.05, y: -0.45 },
+      { x: -1.05, y: -0.58 },
+      { x: 1.35, y: -0.56 },
+      { x: 2.85, y: 0.25 },
+      18,
+      zBody,
+      (_t, i) => (i % 4 === 0 ? 'gold' : 'ruby'),
+      0.16,
+      0.16,
+      0.58
+    );
+    // Curved rear scroll closing the backrest
+    sampleSideCurve(
+      { x: -3.25, y: 1.52 },
+      { x: -3.62, y: 0.85 },
+      { x: -3.45, y: -0.08 },
+      { x: -3.05, y: -0.45 },
+      10,
+      zBody,
+      () => 'ruby',
+      0.15,
+      0.1,
+      0.24
+    );
+    // Curved front dashboard prow
+    sampleSideCurve(
+      { x: 2.85, y: 0.25 },
+      { x: 3.12, y: 0.56 },
+      { x: 3.12, y: 0.88 },
+      { x: 2.96, y: 1.08 },
+      7,
+      zBody,
+      () => 'ruby',
+      0.15,
+      0.58,
+      0.66
+    );
+    // Interior ruby stardust fill along side panels
+    for (let f = 0; f < 16; f++) {
+      const fx = -2.85 + rng() * 5.4;
+      const topLim = fx < -1.2 ? 1.25 : fx > 1.5 ? 0.75 : 0.3;
+      const fy = -0.38 + rng() * (topLim + 0.38);
+      pushPt(fx, fy, zBody, f % 4 === 0 ? 'gold' : 'ruby', 0.13, 0.2 + rng() * 0.4);
+    }
+  }
+
+  // Crossbar bridges linking left & right sleigh sides
+  for (let b = 0; b < 5; b++) {
+    const zc = -0.7 + (b / 4) * 1.4;
+    pushPt(2.96, 1.08, zc, 'gold', 0.14, 0.64);
+    pushPt(-3.25, 1.52, zc, 'gold', 0.14, 0.14);
+  }
+
+  // 3. SANTA CLAUS (圣诞老人) seated proudly inside the sleigh (x ≈ 0.35, y ≈ 0.4..3.2)
+  // Jolly ruby volumetric coat torso + white front fur trim + golden belt
+  const santaRings = [
+    { y: 0.55, r: 0.64 },
+    { y: 0.92, r: 0.70 },
+    { y: 1.32, r: 0.66 },
+    { y: 1.68, r: 0.54 },
+  ];
+  for (let r = 0; r < santaRings.length; r++) {
+    const sr = santaRings[r];
+    const pts = 11;
+    for (let k = 0; k < pts; k++) {
+      const th = (k / pts) * Math.PI * 2;
+      const sx = 0.32 + Math.cos(th) * sr.r;
+      const sz = Math.sin(th) * sr.r * 0.86;
+      const isFrontTrim = Math.cos(th) > 0.75;
+      const isBelt = r === 1 && Math.abs(Math.sin(th)) < 0.35 && Math.cos(th) > 0;
+      const col: IntroParticleColor = isBelt ? 'gold' : isFrontTrim || r === 3 ? 'white' : 'ruby';
+      pushPt(sx, sr.y, sz, col, isBelt ? 0.2 : 0.16, 0.38 + r * 0.08, isBelt);
+    }
+  }
+
+  // Santa's Head & Luminous White Fluffy Beard
+  for (let i = 0; i < 16; i++) {
+    const phi = Math.acos(1 - (2 * (i + 0.5)) / 16);
+    const th = Math.PI * (1 + Math.sqrt(5)) * i;
+    const hx = 0.48 + Math.sin(phi) * Math.cos(th) * 0.38;
+    const hy = 2.18 + Math.cos(phi) * 0.38;
+    const hz = Math.sin(phi) * Math.sin(th) * 0.35;
+    const isBeard = hy < 2.22 && hx > 0.44;
+    pushPt(hx, hy, hz, isBeard ? 'white' : 'gold', isBeard ? 0.17 : 0.13, 0.65);
+  }
+  // Flowing white beard tuft below chin
+  sampleSideCurve(
+    { x: 0.85, y: 2.08 },
+    { x: 1.06, y: 1.82 },
+    { x: 0.96, y: 1.56 },
+    { x: 0.68, y: 1.48 },
+    9,
+    0,
+    () => 'white',
+    0.17,
+    0.66,
+    0.74
+  );
+
+  // Iconic Sweeping Ruby Santa Hat with Fluffy White Brim & Sparkling Diamond Pom-Pom!
+  for (let k = 0; k < 12; k++) {
+    const th = (k / 12) * Math.PI * 2;
+    pushPt(0.45 + Math.cos(th) * 0.42, 2.48, Math.sin(th) * 0.38, 'white', 0.17, 0.72);
+  }
+  sampleSideCurve(
+    { x: 0.68, y: 2.55 },
+    { x: 0.38, y: 3.12 },
+    { x: -0.18, y: 3.28 },
+    { x: -0.62, y: 2.88 },
+    14,
+    0,
+    (t) => (t > 0.88 ? 'white' : 'ruby'),
+    0.17,
+    0.74,
+    0.88,
+    true
+  );
+  sampleSideCurve(
+    { x: 0.16, y: 2.52 },
+    { x: -0.05, y: 2.88 },
+    { x: -0.35, y: 3.02 },
+    { x: -0.62, y: 2.88 },
+    10,
+    0.16,
+    () => 'ruby',
+    0.14,
+    0.74,
+    0.86
+  );
+  pushPt(-0.66, 2.86, 0, 'white', 0.28, 0.88, true);
+
+  // Santa's Raised Casting Arm extending forward-up (exact launch point of the Magic Star!)
+  sampleSideCurve(
+    { x: 0.72, y: 1.62 },
+    { x: 1.28, y: 1.95 },
+    { x: 1.72, y: 2.25 },
+    { x: 2.18, y: 2.48 },
+    13,
+    0.34,
+    (t) => (t > 0.78 ? 'white' : 'ruby'),
+    0.16,
+    0.72,
+    0.92,
+    true
+  );
+  // Warm golden starlight gathering in Santa's raised hand before throwing!
+  pushPt(2.26, 2.54, 0.34, 'gold', 0.3, 0.92, true);
+  pushPt(2.26, 2.54, 0.34, 'white', 0.22, 0.94, true);
+
+  // 4. Overflowing Gift Sack Behind Santa (x ≈ -1.65, y ≈ 0.45..2.35)
+  for (let g = 0; g < 36; g++) {
+    const phi = Math.acos(1 - (2 * (g + 0.5)) / 36);
+    const th = Math.PI * (1 + Math.sqrt(5)) * g;
+    const gx = -1.68 + Math.sin(phi) * Math.cos(th) * 0.92;
+    const gy = 1.22 + Math.cos(phi) * 0.88;
+    const gz = Math.sin(phi) * Math.sin(th) * 0.72;
+    const isTopBurst = gy > 1.72;
+    const col: IntroParticleColor = isTopBurst
+      ? g % 3 === 0
+        ? 'emerald'
+        : g % 2 === 0
+          ? 'gold'
+          : 'ruby'
+      : g % 4 === 0
+        ? 'gold'
+        : 'emerald';
+    pushPt(gx, gy, gz, col, isTopBurst ? 0.18 : 0.14, 0.3 + (g / 36) * 0.45, isTopBurst && g % 5 === 0);
+  }
+
+  // 5. Shimmering Golden-White Sky Trails flowing behind the sleigh runners
+  sampleSideCurve(
+    { x: -3.55, y: -1.18 },
+    { x: -5.6, y: -1.45 },
+    { x: -7.8, y: -0.65 },
+    { x: -10.5, y: -1.35 },
+    26,
+    0.82,
+    (t, i) => (i % 4 === 0 ? 'emerald' : t < 0.4 ? 'white' : 'gold'),
+    0.15,
+    0.0,
+    0.32,
+    false,
+    false
+  );
+  sampleSideCurve(
+    { x: -3.55, y: -1.18 },
+    { x: -5.5, y: -0.82 },
+    { x: -7.6, y: -1.58 },
+    { x: -10.3, y: -0.85 },
+    26,
+    -0.82,
+    (t, i) => (i % 5 === 0 ? 'ruby' : t < 0.4 ? 'white' : 'gold'),
+    0.15,
+    0.0,
+    0.32,
+    false,
+    false
+  );
+
+  return out;
+}
+
 function buildShockwave(rng: () => number): ShockwaveMote[] {
   const out: ShockwaveMote[] = [];
   const count = 96;
@@ -1047,6 +1390,7 @@ export function getIntroEntities(): IntroEntityDataset {
     snowflake: buildSnowflakePortal(rng),
     bells: buildTwinBellsAndBow(rng),
     ornaments: buildHolidayOrnaments(rng),
+    sleigh: buildSantaSleigh(rng),
     shockwave: buildShockwave(rng),
     depthStars: buildDepthStars(rng),
   };

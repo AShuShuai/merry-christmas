@@ -156,6 +156,64 @@ class ChimeAudioEngine {
   }
 
   /**
+   * Stage 5A (15.4s): Sparkling sleigh-bell celesta shimmer as Santa Claus soars across the night sky.
+   */
+  public playSantaSleighJingle() {
+    const notes = [1046.5, 1318.51, 1567.98, 1318.51, 1567.98, 2093.0];
+    notes.forEach((freq, idx) => {
+      window.setTimeout(() => {
+        this.playChime(freq, idx === notes.length - 1 ? 0.095 : 0.068);
+      }, idx * 115);
+    });
+  }
+
+  /**
+   * Stage 5B (19.2s): Descending shooting-star crystalline glissando as Santa casts the Magic Star.
+   */
+  public playMagicStarThrow() {
+    const notes = [2093.0, 1760.0, 1567.98, 1318.51, 1174.66, 987.77, 783.99];
+    notes.forEach((freq, idx) => {
+      window.setTimeout(() => {
+        this.playChime(freq, 0.075 - idx * 0.004);
+      }, idx * 135);
+    });
+  }
+
+  /**
+   * Stage 6A (21.8s): Warm golden impact chime & gift-bloom ascending chord as the star lands & gifts materialize!
+   */
+  public playGroundImpactBloom() {
+    try {
+      this.initContext();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      // Warm resonant golden impact swell
+      const impactFreqs = [196.0, 261.63, 392.0, 523.25];
+      impactFreqs.forEach((freq) => {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.032, now + 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.6);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 2.7);
+      });
+      // Sparkling gift-bloom ascending notes
+      const bloom = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+      bloom.forEach((f, idx) => {
+        window.setTimeout(() => this.playChime(f, 0.082), idx * 110);
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  /**
    * Act III (8.2s): Soft harmonic ascending swell as all entities spiral into the real Christmas tree.
    */
   public playMetamorphosisCrescendo() {

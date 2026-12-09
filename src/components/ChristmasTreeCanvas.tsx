@@ -29,6 +29,7 @@ import {
   CinematicIntroFrame,
   CinematicSubtitleState,
   evaluateCinematicIntro,
+  evaluateThrownStarPosition,
   getRestingIntroFrame,
   getWaitingIntroFrame,
   shortestAngleDiff,
@@ -837,7 +838,10 @@ function drawIntroEntities(
     frame.reindeerAlpha > 0.006 ||
     frame.snowflakeAlpha > 0.006 ||
     frame.bellsAlpha > 0.006 ||
-    frame.ornamentsAlpha > 0.006;
+    frame.ornamentsAlpha > 0.006 ||
+    frame.sleighAlpha > 0.006 ||
+    frame.thrownStarProgress > 0.002 ||
+    frame.groundImpactProgress > 0.002;
 
   if (!hasEntities) return;
 
@@ -1042,6 +1046,150 @@ function drawIntroEntities(
     });
   }
 
+  // E. Station 4: Santa Claus & his Vintage Starlight Sleigh soaring across the high starry sky!
+  if (frame.sleighAlpha > 0.006) {
+    const fly = frame.sleighFlyProgress;
+    const sX = ENTITY_STATIONS.sleighStart.x + (ENTITY_STATIONS.sleighEnd.x - ENTITY_STATIONS.sleighStart.x) * fly;
+    const sY =
+      ENTITY_STATIONS.sleighStart.y +
+      (ENTITY_STATIONS.sleighEnd.y - ENTITY_STATIONS.sleighStart.y) * fly +
+      Math.sin(Math.min(1, fly) * Math.PI) * 1.1;
+    const sZ = ENTITY_STATIONS.sleighStart.z + (ENTITY_STATIONS.sleighEnd.z - ENTITY_STATIONS.sleighStart.z) * fly;
+    const sleighPitch = Math.cos(Math.min(1, fly) * Math.PI) * 0.07;
+    const cosSP = Math.cos(sleighPitch);
+    const sinSP = Math.sin(sleighPitch);
+
+    renderGroup(entities.sleigh, frame.sleighAlpha, frame.sleighReveal, '#fda4af', (p, out) => {
+      const bob = Math.sin(time * 3.4 + p.x * 0.35) * 0.07;
+      const px = p.x * 1.02;
+      const py = p.y * 1.02 + bob;
+      const pz = p.z * 1.02;
+      out.x = sX + px * cosSP - py * sinSP;
+      out.y = sY + px * sinSP + py * cosSP;
+      out.z = sZ + pz;
+    });
+  }
+
+  // F. Stage 5B: Blazing Magic Star Thrown by Santa arcing down to the snowy ground (0, -9.5, 0)!
+  if (frame.thrownStarProgress > 0.002 && frame.thrownStarProgress < 0.999) {
+    const sp = frame.thrownStarProgress;
+    const head = evaluateThrownStarPosition(sp);
+    const pHead = project(head.x, head.y, head.z);
+
+    // 1. Curved luminous golden comet ribbon trailing gracefully behind the falling star
+    const trailSteps = 18;
+    const trailPts: { x: number; y: number }[] = [];
+    for (let k = 0; k < trailSteps; k++) {
+      const tp = Math.max(0, sp - k * 0.018);
+      const pos3 = evaluateThrownStarPosition(tp);
+      const pr = project(pos3.x, pos3.y, pos3.z);
+      if (pr.visible) {
+        trailPts.push({ x: pr.x, y: pr.y });
+      }
+    }
+    if (trailPts.length >= 2) {
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(trailPts[0].x, trailPts[0].y);
+      for (let k = 1; k < trailPts.length; k++) {
+        ctx.lineTo(trailPts[k].x, trailPts[k].y);
+      }
+      ctx.globalAlpha = 0.32;
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 7.5;
+      ctx.stroke();
+
+      ctx.globalAlpha = 0.62;
+      ctx.strokeStyle = '#fde68a';
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+
+      ctx.globalAlpha = 0.92;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Sparkling trailing stardust motes shedding along the star's wake
+      for (let k = 1; k < trailPts.length; k++) {
+        const frac = 1 - k / trailPts.length;
+        const jx = Math.sin(time * 14 + k * 2.1) * 10 * (1 - frac);
+        const jy = Math.cos(time * 12 + k * 1.7) * 10 * (1 - frac);
+        const mSz = Math.max(3, 18 * frac);
+        ctx.globalAlpha = 0.78 * frac;
+        ctx.drawImage(
+          k % 3 === 0 ? sprites.white : sprites.gold,
+          trailPts[k].x + jx - mSz / 2,
+          trailPts[k].y + jy - mSz / 2,
+          mSz,
+          mSz
+        );
+      }
+    }
+
+    // 2. Radiant Falling Magic Star Head (nova aura + crisp diamond star + spinning flare!)
+    if (pHead.visible) {
+      const pulse = 1 + 0.16 * Math.sin(time * 18);
+      if (sprites.nova) {
+        const nSz = Math.min(260, pHead.scale * 3.8 * pulse);
+        ctx.globalAlpha = 0.88 * pHead.depthAlpha;
+        ctx.drawImage(sprites.nova, pHead.x - nSz / 2, pHead.y - nSz / 2, nSz, nSz);
+      }
+      const cSz = Math.min(120, pHead.scale * 1.45 * pulse);
+      ctx.globalAlpha = pHead.depthAlpha;
+      ctx.drawImage(sprites.white, pHead.x - cSz / 2, pHead.y - cSz / 2, cSz, cSz);
+      if (sprites.diamond) {
+        const dSz = Math.min(180, pHead.scale * 2.6 * pulse);
+        ctx.globalAlpha = pHead.depthAlpha;
+        ctx.drawImage(sprites.diamond, pHead.x - dSz / 2, pHead.y - dSz / 2, dSz, dSz);
+      }
+    }
+  }
+
+  // G. Stage 6A: Golden Ground-Impact Shockwave Ring at y = -9.5 spawning the 3D Gift Boxes!
+  if (frame.groundImpactProgress > 0.002 && frame.groundImpactProgress < 0.998) {
+    const gp = frame.groundImpactProgress;
+    const ringEase = 1 - Math.pow(1 - gp, 2.5);
+    const fade = Math.sin(Math.min(1, gp) * Math.PI);
+    const rMain = 0.6 + ringEase * 10.8;
+    const rInner = 0.3 + ringEase * 6.4;
+    const baseY = ENTITY_STATIONS.groundImpact.y;
+
+    // Expanding horizontal ring of golden & emerald magic sparks right along the snowy ground
+    const ringPts = 42;
+    for (let i = 0; i < ringPts; i++) {
+      const ang = (i / ringPts) * TAU + gp * 0.9;
+      const pOuter = project(Math.cos(ang) * rMain, baseY + 0.15, Math.sin(ang) * rMain);
+      if (pOuter.visible) {
+        const sz = Math.max(3, Math.min(48, pOuter.scale * 0.42 * (1.2 - 0.5 * gp)));
+        ctx.globalAlpha = fade * 0.9 * pOuter.depthAlpha;
+        ctx.drawImage(i % 4 === 0 ? sprites.white : sprites.gold, pOuter.x - sz / 2, pOuter.y - sz / 2, sz, sz);
+      }
+      if (i % 2 === 0) {
+        const lift = Math.sin(gp * Math.PI) * (0.8 + (i % 5) * 0.48);
+        const pIn = project(Math.cos(ang) * rInner, baseY + lift, Math.sin(ang) * rInner);
+        if (pIn.visible) {
+          const sz2 = Math.max(2.5, Math.min(36, pIn.scale * 0.28));
+          ctx.globalAlpha = fade * 0.78 * pIn.depthAlpha;
+          ctx.drawImage(
+            i % 6 === 0 ? sprites.emerald : i % 4 === 0 ? sprites.ruby : sprites.gold,
+            pIn.x - sz2 / 2,
+            pIn.y - sz2 / 2,
+            sz2,
+            sz2
+          );
+        }
+      }
+    }
+
+    // Center ground flash bloom at impact origin
+    const pImpact = project(0, baseY, 0);
+    if (pImpact.visible && sprites.nova) {
+      const fSz = Math.min(340, pImpact.scale * (2.6 + 3.2 * ringEase));
+      ctx.globalAlpha = Math.pow(1 - gp, 1.8) * 0.92 * pImpact.depthAlpha;
+      ctx.drawImage(sprites.nova, pImpact.x - fSz / 2, pImpact.y - fSz / 2, fSz, fSz);
+    }
+  }
+
   // Batched luminous convergence ribbons during Stage 5 万象归树 metamorphosis
   if (goldRibbonSegs.length > 0) {
     ctx.lineCap = 'round';
@@ -1208,6 +1356,9 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
     sparkBloom: false,
     reindeer: false,
     bells: false,
+    sleigh: false,
+    starThrow: false,
+    groundImpact: false,
     morph: false,
     star: false,
   });
@@ -1559,6 +1710,9 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         sparkBloom: false,
         reindeer: false,
         bells: false,
+        sleigh: false,
+        starThrow: false,
+        groundImpact: false,
         morph: false,
         star: false,
       };
@@ -1604,6 +1758,9 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         sparkBloom: false,
         reindeer: false,
         bells: false,
+        sleigh: false,
+        starThrow: false,
+        groundImpact: false,
         morph: false,
         star: false,
       };
@@ -1757,21 +1914,33 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         const tIntro = introElapsedRef.current;
         introFrame = evaluateCinematicIntro(tIntro);
 
-        // Synchronized 6-Stage Extended Web Audio Cues (27.5s film)
+        // Synchronized 8-Stage Fairy-Tale Web Audio Cues (34.5s film)
         const cues = introAudioCuesRef.current;
-        if (tIntro >= 2.35 && !cues.sparkBloom) {
+        if (tIntro >= 2.2 && !cues.sparkBloom) {
           cues.sparkBloom = true;
           chimeAudio.playSparkBloomPad();
         }
-        if (tIntro >= 5.65 && !cues.reindeer) {
+        if (tIntro >= 5.35 && !cues.reindeer) {
           cues.reindeer = true;
           chimeAudio.playChristmasEntitiesCelesta('reindeer');
         }
-        if (tIntro >= 12.0 && !cues.bells) {
+        if (tIntro >= 11.35 && !cues.bells) {
           cues.bells = true;
           chimeAudio.playChristmasEntitiesCelesta('bells');
         }
-        if (tIntro >= 16.5 && !cues.morph) {
+        if (tIntro >= 15.4 && !cues.sleigh) {
+          cues.sleigh = true;
+          chimeAudio.playSantaSleighJingle();
+        }
+        if (tIntro >= 19.2 && !cues.starThrow) {
+          cues.starThrow = true;
+          chimeAudio.playMagicStarThrow();
+        }
+        if (tIntro >= 21.8 && !cues.groundImpact) {
+          cues.groundImpact = true;
+          chimeAudio.playGroundImpactBloom();
+        }
+        if (tIntro >= 24.2 && !cues.morph) {
           cues.morph = true;
           chimeAudio.playMetamorphosisCrescendo();
         }
