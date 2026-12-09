@@ -20,6 +20,7 @@ import {
   makeBokehEmberSprite,
   makeSunburstRaysSprite,
   makeSnowflakeSprite,
+  makeFluffySnowClumpSprite,
   makeCrystalSnowflakeSprite,
   makeSnowBokehSprite,
 } from '../engine/sprites';
@@ -68,7 +69,7 @@ interface Snowflake {
   rot: number;
   rotSpeed: number;
   layer: 'far' | 'mid' | 'near';
-  isCrystal: boolean;
+  kind: 'puff' | 'clump' | 'crystal';
 }
 
 // Pure 3D volumetric stardust star (~165 golden-white particles) crowning the tree apex
@@ -1476,6 +1477,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
   const emeraldBokehSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const starburstRaysSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const snowSpriteRef = useRef<HTMLCanvasElement | null>(null);
+  const fluffySnowSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const crystalSnowSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const snowBokehSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const supernovaSpriteRef = useRef<HTMLCanvasElement | null>(null);
@@ -1653,47 +1655,64 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
     }
     meteorsRef.current = met;
 
-    // 6. Multi-Depth Winter Snowfall (far tiny flakes, mid drifting flakes + 6-point crystals, near dreamy bokeh!)
+    // 6. Plush, Realistic Multi-Depth Winter Snowfall (220 layered puffs, cottony snow clumps, crystals & bokeh!)
     const flakes: Snowflake[] = [];
-    const totalFlakes = 82;
+    const totalFlakes = 220;
     for (let f = 0; f < totalFlakes; f++) {
-      const layer: Snowflake['layer'] = f < 38 ? 'far' : f < 70 ? 'mid' : 'near';
-      const isCrystal = layer === 'mid' && f % 3 === 0;
+      const layer: Snowflake['layer'] = f < 95 ? 'far' : f < 180 ? 'mid' : 'near';
+      const kind: Snowflake['kind'] =
+        layer === 'far'
+          ? f % 3 === 0
+            ? 'clump'
+            : 'puff'
+          : layer === 'mid'
+            ? f % 5 === 0
+              ? 'crystal'
+              : f % 2 === 0
+                ? 'clump'
+                : 'puff'
+            : f % 4 === 0
+              ? 'crystal'
+              : 'clump';
       flakes.push({
         x: rand(w),
         y: rand(h),
         size:
           layer === 'far'
-            ? rand(5.2, 2.8)
+            ? rand(7.2, 3.6)
             : layer === 'mid'
-              ? isCrystal
-                ? rand(12.5, 8.2)
-                : rand(9.0, 5.6)
-              : rand(21, 13.5),
+              ? kind === 'crystal'
+                ? rand(16.5, 10.5)
+                : kind === 'clump'
+                  ? rand(15.5, 9.2)
+                  : rand(11.5, 6.8)
+              : kind === 'crystal'
+                ? rand(24, 16)
+                : rand(29, 17.5),
         speedY:
           layer === 'far'
-            ? rand(32, 17)
+            ? rand(34, 18)
             : layer === 'mid'
-              ? rand(54, 34)
-              : rand(82, 54),
+              ? rand(62, 36)
+              : rand(96, 62),
         driftAmp:
           layer === 'far'
-            ? rand(14, 6)
+            ? rand(16, 7)
             : layer === 'mid'
-              ? rand(26, 12)
-              : rand(36, 18),
-        driftFreq: rand(1.15, 0.45),
+              ? rand(30, 14)
+              : rand(44, 22),
+        driftFreq: rand(1.25, 0.48),
         phase: rand(TAU),
         alpha:
           layer === 'far'
-            ? rand(0.54, 0.26)
+            ? rand(0.68, 0.34)
             : layer === 'mid'
-              ? rand(0.80, 0.48)
-              : rand(0.32, 0.16),
+              ? rand(0.95, 0.62)
+              : rand(0.58, 0.30),
         rot: rand(TAU),
-        rotSpeed: (Math.random() < 0.5 ? -1 : 1) * rand(0.75, 0.22),
+        rotSpeed: (Math.random() < 0.5 ? -1 : 1) * rand(0.95, 0.25),
         layer,
-        isCrystal,
+        kind,
       });
     }
     snowflakesRef.current = flakes;
@@ -1748,10 +1767,13 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       starburstRaysSpriteRef.current = makeSunburstRaysSprite(256);
     }
     if (!snowSpriteRef.current) {
-      snowSpriteRef.current = makeSnowflakeSprite(32);
+      snowSpriteRef.current = makeSnowflakeSprite(48);
+    }
+    if (!fluffySnowSpriteRef.current) {
+      fluffySnowSpriteRef.current = makeFluffySnowClumpSprite(56);
     }
     if (!crystalSnowSpriteRef.current) {
-      crystalSnowSpriteRef.current = makeCrystalSnowflakeSprite(48);
+      crystalSnowSpriteRef.current = makeCrystalSnowflakeSprite(56);
     }
     if (!snowBokehSpriteRef.current) {
       snowBokehSpriteRef.current = makeSnowBokehSprite(96);
@@ -3428,17 +3450,21 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         }
       }
 
-      // 7. Poetic Multi-Depth Christmas Snowfall + Zero-Cost Pre-Rendered Cinema Foreground Bokeh (Shot 1 & Shot 2!)
+      // 7. Realistic Full-Bodied Multi-Depth Winter Snowfall (puffs, cottony clumps, crystals & foreground bokeh!)
       if (frameSettings.showPetals) {
         const snowSprite = snowSpriteRef.current;
+        const fluffySprite = fluffySnowSpriteRef.current;
         const crystalSprite = crystalSnowSpriteRef.current;
         const bokehSprite = snowBokehSpriteRef.current;
         const flakes = snowflakesRef.current;
         if (snowSprite && flakes.length > 0) {
           ctx.save();
           ctx.globalCompositeOperation = 'screen';
-          // Gentle collective winter breeze swaying softly over time
-          const breezeX = Math.sin(time * 0.35) * 14 + Math.sin(time * 0.17) * 8;
+          // Organic layered winter wind gusts swaying naturally over time
+          const breezeX =
+            Math.sin(time * 0.34) * 18 +
+            Math.sin(time * 0.16) * 11 +
+            Math.cos(time * 0.62) * 5;
           const faceMaskRx = Math.max(120, portraitWidth * 0.44);
           const faceMaskRy = Math.max(140, portraitHeight * 0.46);
           const faceCenterX = portraitLeft + portraitWidth * 0.5;
@@ -3450,15 +3476,21 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
             const f = flakes[i];
             const isNearBokeh = bokehAmt > 0.01 && f.layer === 'near' && bokehSprite !== null;
             const parallaxMult = isNearBokeh ? 1 + 0.65 * bokehAmt : 1;
-            f.y += f.speedY * parallaxMult * dt;
-            f.x += (breezeX * (f.layer === 'far' ? 0.45 : f.layer === 'mid' ? 0.85 : 1.15 * parallaxMult) +
-              Math.sin(time * f.driftFreq + f.phase) * f.driftAmp) * dt;
-            if (f.isCrystal) {
+            const flutterY = 0.88 + 0.16 * Math.sin(time * (f.driftFreq * 1.4) + f.phase);
+            f.y += f.speedY * flutterY * parallaxMult * dt;
+            const localFlutterX =
+              Math.sin(time * f.driftFreq + f.phase) * f.driftAmp +
+              Math.cos(time * f.driftFreq * 1.85 + f.phase * 1.3) * (f.driftAmp * 0.35);
+            f.x +=
+              (breezeX * (f.layer === 'far' ? 0.48 : f.layer === 'mid' ? 0.9 : 1.25 * parallaxMult) +
+                localFlutterX) *
+              dt;
+            if (f.kind !== 'puff') {
               f.rot += f.rotSpeed * dt;
             }
 
             // Seamless wrap around viewport edges
-            const wrapPad = isNearBokeh ? f.size * 3.4 : f.size;
+            const wrapPad = isNearBokeh ? f.size * 3.2 : f.size * 1.25;
             if (f.y > h + wrapPad) {
               f.y = -wrapPad;
               f.x = rand(w);
@@ -3478,32 +3510,37 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
               portraitFade = 1 * (1 - portraitProgress) + softPortraitScale * portraitProgress;
             }
 
-            const shimmer = 0.82 + 0.18 * Math.sin(time * 2.1 + f.phase * 1.7);
+            const shimmer = 0.86 + 0.14 * Math.sin(time * 2.1 + f.phase * 1.7);
             const alpha = Math.min(1, f.alpha * shimmer * portraitFade * snowMult);
             if (alpha <= 0.01) continue;
 
+            const activeSprite =
+              f.kind === 'crystal' && crystalSprite
+                ? crystalSprite
+                : f.kind === 'clump' && fluffySprite
+                  ? fluffySprite
+                  : snowSprite;
+
             if (isNearBokeh && bokehSprite) {
-              // Zero-FPS-cost optical foreground bokeh (2.3x..3.2x pre-rendered soft disc, 0.15..0.24 alpha!)
-              const bokehScale = 2.35 + (i % 4) * 0.28;
+              const bokehScale = 2.15 + (i % 4) * 0.24;
               const bSize = f.size * (1 + (bokehScale - 1) * bokehAmt);
-              const bAlpha = (0.15 + 0.1 * ((i % 3) / 2)) * shimmer * bokehAmt;
+              const bAlpha = Math.min(0.45, (0.2 + 0.14 * ((i % 3) / 2)) * shimmer * bokehAmt * snowMult);
               ctx.globalAlpha = bAlpha;
               ctx.drawImage(bokehSprite, f.x - bSize / 2, f.y - bSize / 2, bSize, bSize);
-              if (bokehAmt < 0.85) {
-                // Blend smoothly back into crisp snowflakes as bokeh fades out into Shot 3
-                ctx.globalAlpha = alpha * (1 - bokehAmt);
-                ctx.drawImage(snowSprite, f.x - f.size / 2, f.y - f.size / 2, f.size, f.size);
+              if (bokehAmt < 0.88) {
+                ctx.globalAlpha = alpha * (1 - bokehAmt * 0.85);
+                ctx.drawImage(activeSprite, f.x - f.size / 2, f.y - f.size / 2, f.size, f.size);
               }
             } else {
               ctx.globalAlpha = alpha;
-              if (f.isCrystal && crystalSprite) {
+              if (f.kind !== 'puff') {
                 ctx.save();
                 ctx.translate(f.x, f.y);
                 ctx.rotate(f.rot);
-                ctx.drawImage(crystalSprite, -f.size / 2, -f.size / 2, f.size, f.size);
+                ctx.drawImage(activeSprite, -f.size / 2, -f.size / 2, f.size, f.size);
                 ctx.restore();
               } else {
-                ctx.drawImage(snowSprite, f.x - f.size / 2, f.y - f.size / 2, f.size, f.size);
+                ctx.drawImage(activeSprite, f.x - f.size / 2, f.y - f.size / 2, f.size, f.size);
               }
             }
           }

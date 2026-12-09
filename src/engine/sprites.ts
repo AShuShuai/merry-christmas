@@ -193,7 +193,7 @@ export function makeSunburstRaysSprite(size: number = 256): HTMLCanvasElement {
   return cv;
 }
 
-export function makeSnowflakeSprite(size: number = 32): HTMLCanvasElement {
+export function makeSnowflakeSprite(size: number = 48): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = size;
   cv.height = size;
@@ -201,10 +201,12 @@ export function makeSnowflakeSprite(size: number = 32): HTMLCanvasElement {
   if (!g) return cv;
 
   const half = size / 2;
+  // Plush, full-bodied snowy puff with a solid soft-white center and gentle frosted halo
   const grad = g.createRadialGradient(half, half, 0, half, half, half);
   grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.32, 'rgba(248,252,255,0.92)');
-  grad.addColorStop(0.62, 'rgba(225,240,255,0.36)');
+  grad.addColorStop(0.46, 'rgba(248,252,255,0.96)');
+  grad.addColorStop(0.72, 'rgba(226,240,255,0.52)');
+  grad.addColorStop(0.9, 'rgba(210,232,255,0.12)');
   grad.addColorStop(1, 'rgba(210,232,255,0)');
   g.fillStyle = grad;
   g.beginPath();
@@ -213,7 +215,11 @@ export function makeSnowflakeSprite(size: number = 32): HTMLCanvasElement {
   return cv;
 }
 
-export function makeCrystalSnowflakeSprite(size: number = 48): HTMLCanvasElement {
+/**
+ * Pre-rendered organic, cottony winter snow clump (multiple soft overlapping snowy lobes)
+ * so falling snowflakes look genuinely plush, irregular, and full-bodied rather than plain dots.
+ */
+export function makeFluffySnowClumpSprite(size: number = 56): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = size;
   cv.height = size;
@@ -221,33 +227,80 @@ export function makeCrystalSnowflakeSprite(size: number = 48): HTMLCanvasElement
   if (!g) return cv;
 
   const half = size / 2;
-  // Soft inner glow
-  const glow = g.createRadialGradient(half, half, 0, half, half, half * 0.52);
-  glow.addColorStop(0, 'rgba(255,255,255,0.95)');
-  glow.addColorStop(0.45, 'rgba(235,246,255,0.35)');
+  const lobes = [
+    { dx: 0, dy: 0, r: half * 0.62, a: 0.96 },
+    { dx: -half * 0.24, dy: -half * 0.14, r: half * 0.48, a: 0.88 },
+    { dx: half * 0.25, dy: -half * 0.12, r: half * 0.44, a: 0.86 },
+    { dx: half * 0.14, dy: half * 0.22, r: half * 0.5, a: 0.9 },
+    { dx: -half * 0.2, dy: half * 0.18, r: half * 0.42, a: 0.84 },
+    { dx: 0.04 * half, dy: -half * 0.26, r: half * 0.36, a: 0.82 },
+  ];
+
+  for (const l of lobes) {
+    const cx = half + l.dx;
+    const cy = half + l.dy;
+    const grad = g.createRadialGradient(cx, cy, 0, cx, cy, l.r);
+    grad.addColorStop(0, `rgba(255,255,255,${l.a})`);
+    grad.addColorStop(0.5, `rgba(242,249,255,${(l.a * 0.82).toFixed(2)})`);
+    grad.addColorStop(0.82, `rgba(218,236,255,${(l.a * 0.26).toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(210,232,255,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(cx, cy, l.r, 0, Math.PI * 2);
+    g.fill();
+  }
+  return cv;
+}
+
+export function makeCrystalSnowflakeSprite(size: number = 56): HTMLCanvasElement {
+  const cv = document.createElement('canvas');
+  cv.width = size;
+  cv.height = size;
+  const g = cv.getContext('2d');
+  if (!g) return cv;
+
+  const half = size / 2;
+  // Frosted fuller inner core glow
+  const glow = g.createRadialGradient(half, half, 0, half, half, half * 0.62);
+  glow.addColorStop(0, 'rgba(255,255,255,0.98)');
+  glow.addColorStop(0.45, 'rgba(235,247,255,0.52)');
   glow.addColorStop(1, 'rgba(220,238,255,0)');
   g.fillStyle = glow;
   g.beginPath();
-  g.arc(half, half, half * 0.52, 0, Math.PI * 2);
+  g.arc(half, half, half * 0.62, 0, Math.PI * 2);
   g.fill();
 
-  // 6 delicate crystalline branches with fine side barbs
+  // 6 fuller crystalline branches with frosted side barbs & inner hexagon plate
   g.save();
   g.translate(half, half);
-  g.strokeStyle = 'rgba(255,255,255,0.92)';
+  g.strokeStyle = 'rgba(255,255,255,0.95)';
   g.lineCap = 'round';
-  const armLen = half * 0.78;
+  const armLen = half * 0.8;
+
+  // Delicate frosty inner hexagon plate
+  g.fillStyle = 'rgba(240,249,255,0.48)';
+  g.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    const hx = Math.cos(a) * armLen * 0.3;
+    const hy = Math.sin(a) * armLen * 0.3;
+    if (i === 0) g.moveTo(hx, hy);
+    else g.lineTo(hx, hy);
+  }
+  g.closePath();
+  g.fill();
+
   for (let i = 0; i < 6; i++) {
     g.save();
     g.rotate((i * Math.PI) / 3);
-    g.lineWidth = Math.max(1.1, size * 0.036);
+    g.lineWidth = Math.max(1.5, size * 0.048);
     g.beginPath();
     g.moveTo(0, 0);
     g.lineTo(0, -armLen);
     g.stroke();
 
-    // Two pairs of delicate feathered barbs
-    g.lineWidth = Math.max(0.85, size * 0.024);
+    // Two pairs of plumper feathered barbs
+    g.lineWidth = Math.max(1.1, size * 0.032);
     const drawBarb = (yPos: number, bLen: number) => {
       g.beginPath();
       g.moveTo(0, -yPos);
@@ -256,8 +309,8 @@ export function makeCrystalSnowflakeSprite(size: number = 48): HTMLCanvasElement
       g.lineTo(bLen * 0.72, -yPos - bLen * 0.7);
       g.stroke();
     };
-    drawBarb(armLen * 0.42, armLen * 0.28);
-    drawBarb(armLen * 0.70, armLen * 0.20);
+    drawBarb(armLen * 0.42, armLen * 0.32);
+    drawBarb(armLen * 0.70, armLen * 0.24);
     g.restore();
   }
   g.restore();
