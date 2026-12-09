@@ -1757,21 +1757,21 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         const tIntro = introElapsedRef.current;
         introFrame = evaluateCinematicIntro(tIntro);
 
-        // Synchronized 6-Stage Web Audio Cues
+        // Synchronized 6-Stage Extended Web Audio Cues (27.5s film)
         const cues = introAudioCuesRef.current;
-        if (tIntro >= 1.75 && !cues.sparkBloom) {
+        if (tIntro >= 2.35 && !cues.sparkBloom) {
           cues.sparkBloom = true;
           chimeAudio.playSparkBloomPad();
         }
-        if (tIntro >= 4.05 && !cues.reindeer) {
+        if (tIntro >= 5.65 && !cues.reindeer) {
           cues.reindeer = true;
           chimeAudio.playChristmasEntitiesCelesta('reindeer');
         }
-        if (tIntro >= 8.05 && !cues.bells) {
+        if (tIntro >= 12.0 && !cues.bells) {
           cues.bells = true;
           chimeAudio.playChristmasEntitiesCelesta('bells');
         }
-        if (tIntro >= 11.25 && !cues.morph) {
+        if (tIntro >= 16.5 && !cues.morph) {
           cues.morph = true;
           chimeAudio.playMetamorphosisCrescendo();
         }
