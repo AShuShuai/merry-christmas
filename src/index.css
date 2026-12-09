@@ -267,6 +267,115 @@ body,
   animation-iteration-count: infinite;
 }
 
+/* 4-Act Cinematic Bilingual Subtitle Animations */
+@keyframes subtitleMistFocusZh {
+  0% {
+    opacity: 0;
+    filter: blur(13px);
+    letter-spacing: 0.42em;
+    transform: translate3d(0, 8px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    letter-spacing: 0.22em;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes subtitleMistFocusIt {
+  0% {
+    opacity: 0;
+    filter: blur(10px);
+    letter-spacing: 0.16em;
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 0.92;
+    filter: blur(0px);
+    letter-spacing: 0.04em;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes subtitleGoldSweep {
+  0% {
+    opacity: 0;
+    background-position: 145% 50%;
+    filter: blur(6px);
+    transform: translate3d(-10px, 0, 0);
+  }
+  26% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    background-position: -35% 50%;
+    filter: blur(0px);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes subtitlePoeticRiseZh {
+  0% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translate3d(0, 16px, 0);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes subtitlePoeticRiseIt {
+  0% {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 0.94;
+    filter: blur(0px);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-subtitle-mist-zh {
+  animation: subtitleMistFocusZh 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-subtitle-mist-it {
+  animation: subtitleMistFocusIt 1.15s cubic-bezier(0.16, 1, 0.3, 1) 0.28s forwards;
+}
+
+.animate-subtitle-gold-sweep {
+  background-image: linear-gradient(
+    105deg,
+    rgba(253, 230, 138, 0.72) 0%,
+    rgba(254, 243, 199, 0.88) 36%,
+    #ffffff 50%,
+    rgba(251, 191, 36, 0.95) 64%,
+    rgba(253, 230, 138, 0.72) 100%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: subtitleGoldSweep 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-subtitle-poetic-zh {
+  animation: subtitlePoeticRiseZh 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-subtitle-poetic-it {
+  animation: subtitlePoeticRiseIt 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.32s forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-out,
   .animate-scale-down,
@@ -278,7 +387,12 @@ body,
   .animate-polaroid-fly-in-prev,
   .animate-polaroid-tuck-prev,
   .animate-slide-sheen,
-  .animate-christmas-star {
+  .animate-christmas-star,
+  .animate-subtitle-mist-zh,
+  .animate-subtitle-mist-it,
+  .animate-subtitle-gold-sweep,
+  .animate-subtitle-poetic-zh,
+  .animate-subtitle-poetic-it {
     animation-duration: 0.01ms;
   }
 }

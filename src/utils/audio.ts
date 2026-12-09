@@ -99,15 +99,100 @@ class ChimeAudioEngine {
   }
 
   /**
-   * Warm dreamy cinema harp arpeggio played right as the opening movie intro starts (Shot 1).
+   * Act I (0.0s): Single pure crystalline drop in the silent void.
    */
-  public playCinematicOpeningChord() {
-    const notes = [392.0, 523.25, 659.25, 783.99, 987.77]; // G4 -> C5 -> E5 -> G5 -> B5 (Cmaj9)
+  public playVoidSparkTone() {
+    try {
+      this.initContext();
+      if (!this.ctx) return;
+      this.playChime(1046.5, 0.08); // Pure C6 crystalline drop
+    } catch {
+      // ignore
+    }
+  }
+
+  /**
+   * Act I (1.9s): Warm velvet ambient pad + delicate harp bloom as the spark awakens the sky.
+   */
+  public playSparkBloomPad() {
+    try {
+      this.initContext();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const padFreqs = [261.63, 392.0, 523.25, 659.25]; // C4 G4 C5 E5 warm open chord
+      padFreqs.forEach((freq, idx) => {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.022, now + 0.85);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 3.4);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 3.5);
+      });
+      this.playChime(783.99, 0.065);
+    } catch {
+      // ignore
+    }
+  }
+
+  /**
+   * Act II (3.4s / 5.8s): Sparkling celesta & sleigh-bell shimmer synced with the leaping reindeer & twin bells.
+   */
+  public playChristmasEntitiesCelesta(variant: 'reindeer' | 'bells' = 'reindeer') {
+    const notes =
+      variant === 'reindeer'
+        ? [783.99, 987.77, 1174.66, 1318.51, 1567.98] // G5 B5 D6 E6 G6 airy flight
+        : [880.0, 1046.5, 1318.51, 1567.98, 2093.0]; // A5 C6 E6 G6 C7 sparkling twin bells
     notes.forEach((freq, idx) => {
       window.setTimeout(() => {
-        this.playChime(freq, 0.085);
-      }, idx * 165);
+        this.playChime(freq, 0.065 + idx * 0.006);
+      }, idx * 125);
     });
+  }
+
+  /**
+   * Act III (8.2s): Soft harmonic ascending swell as all entities spiral into the real Christmas tree.
+   */
+  public playMetamorphosisCrescendo() {
+    try {
+      this.initContext();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const swellFreqs = [293.66, 440.0, 587.33, 783.99]; // D4 A4 D5 G5 -> lush anticipation
+      swellFreqs.forEach((freq) => {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.122, now + 2.2); // gentle lift into Cmaj/G
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.024, now + 1.45);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.75);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 2.8);
+      });
+      const arpeggio = [523.25, 659.25, 783.99, 987.77, 1174.66];
+      arpeggio.forEach((f, idx) => {
+        window.setTimeout(() => this.playChime(f, 0.07), idx * 170);
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  /**
+   * Warm dreamy cinema harp arpeggio played right as the opening movie intro starts.
+   */
+  public playCinematicOpeningChord() {
+    this.playVoidSparkTone();
   }
 
   /**

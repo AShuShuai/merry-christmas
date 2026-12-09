@@ -27,11 +27,13 @@ import { createProjector, ProjectionResult } from '../engine/projection';
 import {
   blendIntroToRest,
   CinematicIntroFrame,
+  CinematicSubtitleState,
   evaluateCinematicIntro,
   getRestingIntroFrame,
   getWaitingIntroFrame,
   SKIP_BLEND_DURATION,
 } from '../engine/cinematicIntro';
+import { getIntroEntities, IntroEntityParticle, IntroParticleColor } from '../engine/introEntities';
 import { processPortraitImage } from '../engine/portraitProcessor';
 import type { PortraitTargets } from '../engine/portraitProcessor';
 import { chimeAudio } from '../utils/audio';
@@ -647,14 +649,345 @@ function drawTreeDecorations(
   ctx.restore();
 }
 
+interface IntroEntitySprites {
+  gold: HTMLCanvasElement;
+  white: HTMLCanvasElement;
+  emerald: HTMLCanvasElement;
+  ruby: HTMLCanvasElement;
+  ice: HTMLCanvasElement;
+  diamond: HTMLCanvasElement | null;
+  bokeh: HTMLCanvasElement | null;
+  nova: HTMLCanvasElement | null;
+}
+
+function drawIntroEntities(
+  ctx: CanvasRenderingContext2D,
+  project: Projector,
+  frame: CinematicIntroFrame,
+  time: number,
+  liveYaw: number,
+  sprites: IntroEntitySprites
+) {
+  const entities = getIntroEntities();
+
+  const pickSprite = (c: IntroParticleColor): HTMLCanvasElement => {
+    switch (c) {
+      case 'white':
+        return sprites.white;
+      case 'emerald':
+        return sprites.emerald;
+      case 'ruby':
+        return sprites.ruby;
+      case 'ice':
+        return sprites.ice;
+      default:
+        return sprites.gold;
+    }
+  };
+
+  // 1. Act I / Waiting Veil: Primordial Breathing Spark with Optical Rack-Focus (bokeh -> diamond star)
+  if (frame.sparkAlpha > 0.005) {
+    const pCenter = project(0, 0, 0);
+    if (pCenter.visible) {
+      const f = frame.sparkFocus;
+      const a = frame.sparkAlpha * pCenter.depthAlpha;
+      const pulse = 1 + 0.08 * Math.sin(time * 2.4);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // Out-of-focus bokeh halo (prominent at f = 0, tightens & fades as lens pulls focus to f = 1)
+      const bokehAlpha = a * (1 - f * 0.86) * 0.52;
+      if (sprites.bokeh && bokehAlpha > 0.008) {
+        const bokehSz = pCenter.scale * (3.6 - 2.35 * f) * pulse;
+        ctx.globalAlpha = bokehAlpha;
+        ctx.drawImage(sprites.bokeh, pCenter.x - bokehSz / 2, pCenter.y - bokehSz / 2, bokehSz, bokehSz);
+      }
+
+      // Warm golden breathing aura
+      if (sprites.nova) {
+        const auraSz = pCenter.scale * (2.1 - 0.85 * f) * pulse;
+        ctx.globalAlpha = a * (0.38 + 0.32 * f);
+        ctx.drawImage(sprites.nova, pCenter.x - auraSz / 2, pCenter.y - auraSz / 2, auraSz, auraSz);
+      }
+
+      // Focused razor-sharp diamond star core emerging as f -> 1
+      const coreSz = pCenter.scale * (0.45 + 0.82 * f) * pulse;
+      ctx.globalAlpha = a * (0.35 + 0.65 * f);
+      ctx.drawImage(sprites.white, pCenter.x - coreSz / 2, pCenter.y - coreSz / 2, coreSz, coreSz);
+      if (sprites.diamond && f > 0.12) {
+        const dSz = pCenter.scale * (0.65 + 1.55 * f) * (0.94 + 0.12 * Math.sin(time * 6));
+        ctx.globalAlpha = a * Math.min(1, f * 1.15);
+        ctx.drawImage(sprites.diamond, pCenter.x - dSz / 2, pCenter.y - dSz / 2, dSz, dSz);
+      }
+
+      // Subtle orbiting genesis micro-motes awakening around the focused spark
+      if (f > 0.25) {
+        const moteA = a * Math.min(1, (f - 0.25) / 0.55);
+        for (let m = 0; m < 8; m++) {
+          const ang = m * (TAU / 8) + time * (0.9 + (m % 3) * 0.25);
+          const rad = (0.35 + 0.95 * f) * (0.8 + 0.2 * Math.sin(time * 2 + m));
+          const mp = project(Math.cos(ang) * rad, Math.sin(ang * 1.3) * rad * 0.45, Math.sin(ang) * rad);
+          if (!mp.visible) continue;
+          const mSz = Math.max(2.5, mp.scale * 0.14);
+          ctx.globalAlpha = moteA * 0.65 * mp.depthAlpha;
+          ctx.drawImage(m % 2 === 0 ? sprites.gold : sprites.white, mp.x - mSz / 2, mp.y - mSz / 2, mSz, mSz);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  // 2. Act I (1.9s -> 3.4s): Golden Stardust Shockwave awakening the starry night sky
+  if (frame.shockwaveProgress > 0.002 && frame.shockwaveProgress < 0.998) {
+    const sw = frame.shockwaveProgress;
+    const swEase = 1 - Math.pow(1 - sw, 2.4);
+    const swFade = Math.sin(Math.min(1, sw) * Math.PI);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < entities.shockwave.length; i++) {
+      const m = entities.shockwave[i];
+      const r = 0.25 + swEase * 12.5 * m.speed;
+      const a = m.angle + swEase * 0.65;
+      const wx = Math.cos(a) * r;
+      const wy = Math.sin(m.tilt) * r * 0.36 + Math.sin(time * 3 + m.phase) * 0.18;
+      const wz = Math.sin(a) * r;
+      const proj = project(wx, wy, wz);
+      if (!proj.visible) continue;
+      const sz = Math.max(2.5, proj.scale * m.size * (1.25 - 0.45 * sw));
+      ctx.globalAlpha = swFade * 0.85 * proj.depthAlpha;
+      const spr = pickSprite(m.color);
+      ctx.drawImage(spr, proj.x - sz / 2, proj.y - sz / 2, sz, sz);
+    }
+    ctx.restore();
+  }
+
+  // 3. Act II & Act III: 3D Particle Christmas Sculptures + Helical Metamorphosis into Real Tree (万象归树)
+  const hasEntities =
+    frame.reindeerAlpha > 0.006 ||
+    frame.snowflakeAlpha > 0.006 ||
+    frame.bellsAlpha > 0.006 ||
+    frame.ornamentsAlpha > 0.006;
+
+  if (!hasEntities) return;
+
+  const morph = frame.entityMorphProgress;
+  const swirlEnv = morph > 0.001 && morph < 0.999 ? Math.sin(morph * Math.PI) : 0;
+  const drawRibbons = morph > 0.04 && morph < 0.94;
+  const morphLag = Math.max(0, morph - 0.075);
+  const swirlEnvLag = drawRibbons ? Math.sin(morphLag * Math.PI) : 0;
+
+  // World-space rotation aligned cleanly toward the camera so silhouettes read like cinema hero shots!
+  const camYaw = liveYaw + frame.yawOffset;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Collect ribbon line segments in a single batched stroke for silky 40 FPS during Act III vortex!
+  const goldRibbonSegs: number[] = [];
+  const emeraldRibbonSegs: number[] = [];
+
+  const renderGroup = (
+    list: IntroEntityParticle[],
+    groupAlpha: number,
+    groupReveal: number,
+    transformFn: (p: IntroEntityParticle, out: { x: number; y: number; z: number }) => void
+  ) => {
+    if (groupAlpha <= 0.006 || groupReveal <= 0.004) return;
+    const pos = { x: 0, y: 0, z: 0 };
+    const revealHead = groupReveal * 1.18;
+
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (p.revealOrder > revealHead) continue;
+      const localReveal = Math.min(1, (revealHead - p.revealOrder) / 0.18);
+
+      transformFn(p, pos);
+      let wx = pos.x;
+      let wy = pos.y;
+      let wz = pos.z;
+
+      if (morph > 0.001) {
+        const swirlAngle = p.phase + morph * p.swirlTurns * TAU;
+        const sR = p.swirlRadius * swirlEnv;
+        wx = pos.x + (p.tx - pos.x) * morph + Math.cos(swirlAngle) * sR;
+        wy = pos.y + (p.ty - pos.y) * morph + Math.sin(p.phase + morph * Math.PI) * 0.95 * swirlEnv;
+        wz = pos.z + (p.tz - pos.z) * morph + Math.sin(swirlAngle) * sR;
+      }
+
+      const proj = project(wx, wy, wz);
+      if (!proj.visible) continue;
+
+      if (drawRibbons && i % 3 === 0) {
+        const lagAngle = p.phase + morphLag * p.swirlTurns * TAU;
+        const sRLag = p.swirlRadius * swirlEnvLag;
+        const lx = pos.x + (p.tx - pos.x) * morphLag + Math.cos(lagAngle) * sRLag;
+        const ly = pos.y + (p.ty - pos.y) * morphLag + Math.sin(p.phase + morphLag * Math.PI) * 0.95 * swirlEnvLag;
+        const lz = pos.z + (p.tz - pos.z) * morphLag + Math.sin(lagAngle) * sRLag;
+        const pLag = project(lx, ly, lz);
+        if (pLag.visible) {
+          const dist2 = (proj.x - pLag.x) * (proj.x - pLag.x) + (proj.y - pLag.y) * (proj.y - pLag.y);
+          if (dist2 > 9 && dist2 < 26000) {
+            if (p.color === 'emerald') {
+              emeraldRibbonSegs.push(pLag.x, pLag.y, proj.x, proj.y);
+            } else {
+              goldRibbonSegs.push(pLag.x, pLag.y, proj.x, proj.y);
+            }
+          }
+        }
+      }
+
+      const tw = 0.62 + 0.38 * Math.sin(time * 4.2 + p.phase);
+      const drawSz = Math.max(2.2, proj.scale * p.size * (0.9 + 0.34 * tw));
+      const alpha = Math.min(1, groupAlpha * localReveal * (0.68 + 0.32 * tw) * proj.depthAlpha);
+      if (alpha <= 0.01) continue;
+
+      ctx.globalAlpha = alpha;
+      const spr = pickSprite(p.color);
+      ctx.drawImage(spr, proj.x - drawSz / 2, proj.y - drawSz / 2, drawSz, drawSz);
+
+      if (p.accent && sprites.diamond && morph < 0.72) {
+        const flareSz = drawSz * (1.85 + 0.55 * tw);
+        ctx.globalAlpha = alpha * (0.65 + 0.35 * tw) * (1 - morph * 0.85);
+        ctx.drawImage(sprites.diamond, proj.x - flareSz / 2, proj.y - flareSz / 2, flareSz, flareSz);
+      }
+    }
+  };
+
+  // A. Leaping Starlight Reindeer (heroic 3/4 side silhouette sweeping smoothly across Act II-A!)
+  if (frame.reindeerAlpha > 0.006) {
+    const leap = frame.reindeerLeap;
+    const deerRotY = -camYaw + 0.24 - leap * 0.28;
+    const cosR = Math.cos(deerRotY);
+    const sinR = Math.sin(deerRotY);
+    const leapArcY = Math.sin(Math.min(1, leap) * Math.PI) * 1.45 - 0.15;
+    const leapShiftX = (leap - 0.52) * 3.6;
+    const pitchTilt = Math.cos(Math.min(1, leap) * Math.PI) * 0.14;
+    const cosP = Math.cos(pitchTilt);
+    const sinP = Math.sin(pitchTilt);
+    // Offset reindeer cleanly in camera-aligned horizontal travel
+    const travelCos = Math.cos(-camYaw);
+    const travelSin = Math.sin(-camYaw);
+    const originX = leapShiftX * travelCos;
+    const originZ = leapShiftX * travelSin;
+
+    renderGroup(entities.reindeer, frame.reindeerAlpha, frame.reindeerReveal, (p, out) => {
+      const gallopBob = Math.sin(time * 5.2 + p.x * 0.45) * 0.08;
+      const px = p.x * 0.92;
+      const py = p.y * 0.92 + gallopBob;
+      const pz = p.z * 0.92;
+      // Slight leaping pitch around Z
+      const tx = px * cosP - py * sinP;
+      const ty = px * sinP + py * cosP;
+      // Rotate into heroic 3/4 world alignment
+      out.x = tx * cosR - pz * sinR + originX;
+      out.y = ty + leapArcY;
+      out.z = tx * sinR + pz * cosR + originZ;
+    });
+  }
+
+  // B. 3D Crystal Fractal Snowflake (foreground crystalline facet spinning gently in 3D!)
+  if (frame.snowflakeAlpha > 0.006) {
+    const spinZ = time * 0.52;
+    const spinY = -camYaw + Math.sin(time * 0.65) * 0.42;
+    const cosZ = Math.cos(spinZ);
+    const sinZ = Math.sin(spinZ);
+    const cosY = Math.cos(spinY);
+    const sinY = Math.sin(spinY);
+    // Positioned gracefully slightly right-foreground in Act II-A camera space
+    const anchorCos = Math.cos(-camYaw);
+    const anchorSin = Math.sin(-camYaw);
+    const sfX = 3.1 * anchorCos - 2.4 * anchorSin;
+    const sfZ = 3.1 * anchorSin + 2.4 * anchorCos;
+    const sfY = 0.65 + Math.sin(time * 1.1) * 0.25;
+
+    renderGroup(entities.snowflake, frame.snowflakeAlpha, frame.snowflakeReveal, (p, out) => {
+      const sx = p.x * 0.88;
+      const sy = p.y * 0.88;
+      const sz = p.z * 0.88;
+      const rzX = sx * cosZ - sy * sinZ;
+      const rzY = sx * sinZ + sy * cosZ;
+      out.x = rzX * cosY - sz * sinY + sfX;
+      out.y = rzY + sfY;
+      out.z = rzX * sinY + sz * cosY + sfZ;
+    });
+  }
+
+  // C. Twin Sculpted 3D Christmas Bells & Ruby Satin Bow (Act II-B centerpiece!)
+  if (frame.bellsAlpha > 0.006) {
+    const bellYaw = -camYaw + Math.sin(time * 0.85) * 0.24;
+    const cosB = Math.cos(bellYaw);
+    const sinB = Math.sin(bellYaw);
+    const sway = Math.sin(time * 3.1) * 0.06;
+    const cosS = Math.cos(sway);
+    const sinS = Math.sin(sway);
+
+    renderGroup(entities.bells, frame.bellsAlpha, frame.bellsReveal, (p, out) => {
+      const bx = p.x * 1.08;
+      const by = p.y * 1.08;
+      const bz = p.z * 1.08;
+      const swX = bx * cosS - by * sinS;
+      const swY = bx * sinS + by * cosS;
+      out.x = swX * cosB - bz * sinB;
+      out.y = swY + 0.55;
+      out.z = swX * sinB + bz * cosB;
+    });
+  }
+
+  // D. Orbiting Holographic Mini-Gifts & Luminous Holiday Baubles
+  if (frame.ornamentsAlpha > 0.006) {
+    const orbYaw = -camYaw + time * 0.28;
+    const cosO = Math.cos(orbYaw);
+    const sinO = Math.sin(orbYaw);
+
+    renderGroup(entities.ornaments, frame.ornamentsAlpha, frame.ornamentsReveal, (p, out) => {
+      const bob = Math.sin(time * 1.8 + p.phase) * 0.16;
+      out.x = p.x * cosO - p.z * sinO;
+      out.y = p.y + bob + 0.25;
+      out.z = p.x * sinO + p.z * cosO;
+    });
+  }
+
+  // Batched luminous convergence ribbons during Act III 万象归树 metamorphosis
+  if (goldRibbonSegs.length > 0) {
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let s = 0; s < goldRibbonSegs.length; s += 4) {
+      ctx.moveTo(goldRibbonSegs[s], goldRibbonSegs[s + 1]);
+      ctx.lineTo(goldRibbonSegs[s + 2], goldRibbonSegs[s + 3]);
+    }
+    ctx.globalAlpha = 0.28 * swirlEnv;
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.55 * swirlEnv;
+    ctx.strokeStyle = '#fef9c3';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+  }
+
+  if (emeraldRibbonSegs.length > 0) {
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let s = 0; s < emeraldRibbonSegs.length; s += 4) {
+      ctx.moveTo(emeraldRibbonSegs[s], emeraldRibbonSegs[s + 1]);
+      ctx.lineTo(emeraldRibbonSegs[s + 2], emeraldRibbonSegs[s + 3]);
+    }
+    ctx.globalAlpha = 0.3 * swirlEnv;
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 export interface IntroUIState {
   mode: 'waiting' | 'playing' | 'complete';
   uiAlpha: number;
   letterboxRatio: number;
-  titleCardOpacity: number;
-  titleText: string;
-  subtitleText: string;
-  shotIndex: number;
+  actIndex: number;
+  subtitle: CinematicSubtitleState | null;
 }
 
 export interface CanvasHandle {
@@ -757,6 +1090,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
   const goldSparkSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const rubySparkSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const emeraldSparkSpriteRef = useRef<HTMLCanvasElement | null>(null);
+  const iceSparkSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const diamondStarSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const goldenDiamondSpriteRef = useRef<HTMLCanvasElement | null>(null);
   const goldBokehSpriteRef = useRef<HTMLCanvasElement | null>(null);
@@ -771,11 +1105,17 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
     canvas: null,
   });
 
-  // Cinematic Multi-Shot Intro State Machine (waiting -> playing -> skipping -> complete)
+  // Cinematic 4-Act Short Film Intro State Machine (waiting -> playing -> skipping -> complete)
   const introPhaseRef = useRef<'waiting' | 'playing' | 'skipping' | 'complete'>('waiting');
   const introElapsedRef = useRef<number>(0);
   const skipStateRef = useRef<{ from: CinematicIntroFrame; elapsed: number; duration: number } | null>(null);
-  const starSoundPlayedRef = useRef<boolean>(false);
+  const introAudioCuesRef = useRef({
+    sparkBloom: false,
+    reindeer: false,
+    bells: false,
+    morph: false,
+    star: false,
+  });
   const lastIntroUISentRef = useRef<string>('');
   const onIntroFrameUpdateRef = useRef(onIntroFrameUpdate);
   onIntroFrameUpdateRef.current = onIntroFrameUpdate;
@@ -1017,6 +1357,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
     goldSparkSpriteRef.current = makeSprite([255, 224, 132], 64);
     rubySparkSpriteRef.current = makeSprite([239, 72, 72], 64);
     emeraldSparkSpriteRef.current = makeSprite([34, 197, 94], 64);
+    iceSparkSpriteRef.current = makeSprite([186, 232, 255], 64);
     diamondStarSpriteRef.current = makeDiamondStarSprite(64);
     goldenDiamondSpriteRef.current = makeGoldenDiamondSprite(64);
     goldBokehSpriteRef.current = makeBokehEmberSprite([255, 214, 118], 64);
@@ -1119,7 +1460,13 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       manualRotRef.current = { yaw: 0, pitch: 0 };
       zoomRef.current = 1.0;
-      starSoundPlayedRef.current = false;
+      introAudioCuesRef.current = {
+        sparkBloom: false,
+        reindeer: false,
+        bells: false,
+        morph: false,
+        star: false,
+      };
       starSequenceRef.current = 0;
 
       if (prefersReducedMotion) {
@@ -1133,7 +1480,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         return;
       }
 
-      chimeAudio.playCinematicOpeningChord();
+      chimeAudio.playVoidSparkTone();
       introElapsedRef.current = 0;
       skipStateRef.current = null;
       introPhaseRef.current = 'playing';
@@ -1158,7 +1505,13 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       zoomRef.current = 1.0;
       scatterRef.current = 0;
       activeChoreographyRef.current = 'idle';
-      starSoundPlayedRef.current = false;
+      introAudioCuesRef.current = {
+        sparkBloom: false,
+        reindeer: false,
+        bells: false,
+        morph: false,
+        star: false,
+      };
       starSequenceRef.current = 0;
       introStartRef.current = (performance.now() - startTimeRef.current) / 1000;
       rebuildScene();
@@ -1173,7 +1526,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         return;
       }
 
-      chimeAudio.playCinematicOpeningChord();
+      chimeAudio.playVoidSparkTone();
       introElapsedRef.current = 0;
       skipStateRef.current = null;
       introPhaseRef.current = 'playing';
@@ -1300,17 +1653,38 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         return;
       }
 
-      // Evaluate 5-Shot Cinematic Intro State Machine (waiting -> playing -> skipping -> complete)
+      // Evaluate 4-Act Cinematic Short Film State Machine (waiting -> playing -> skipping -> complete)
       let introFrame: CinematicIntroFrame;
       if (introPhaseRef.current === 'waiting') {
         introFrame = getWaitingIntroFrame(time);
       } else if (introPhaseRef.current === 'playing') {
         introElapsedRef.current += dt;
-        introFrame = evaluateCinematicIntro(introElapsedRef.current);
-        if (introFrame.starReveal >= 0.04 && !starSoundPlayedRef.current) {
-          starSoundPlayedRef.current = true;
+        const tIntro = introElapsedRef.current;
+        introFrame = evaluateCinematicIntro(tIntro);
+
+        // Synchronized 4-Act Web Audio Cues
+        const cues = introAudioCuesRef.current;
+        if (tIntro >= 1.9 && !cues.sparkBloom) {
+          cues.sparkBloom = true;
+          chimeAudio.playSparkBloomPad();
+        }
+        if (tIntro >= 3.4 && !cues.reindeer) {
+          cues.reindeer = true;
+          chimeAudio.playChristmasEntitiesCelesta('reindeer');
+        }
+        if (tIntro >= 5.8 && !cues.bells) {
+          cues.bells = true;
+          chimeAudio.playChristmasEntitiesCelesta('bells');
+        }
+        if (tIntro >= 8.2 && !cues.morph) {
+          cues.morph = true;
+          chimeAudio.playMetamorphosisCrescendo();
+        }
+        if (introFrame.starReveal >= 0.04 && !cues.star) {
+          cues.star = true;
           chimeAudio.playStarIgnitionChord();
         }
+
         if (introFrame.isComplete) {
           introPhaseRef.current = 'complete';
           starSequenceRef.current = 10; // Lock 3D star at full 1.0 brightness with ZERO re-animation!
@@ -1340,19 +1714,21 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
             : introPhaseRef.current === 'complete'
               ? 'complete'
               : 'playing';
+        const sub = introFrame.subtitle;
+        const subKey = sub
+          ? `${sub.id}:${sub.opacity.toFixed(2)}:${sub.progress.toFixed(2)}`
+          : 'none';
         const uiKey = `${uiMode}:${introFrame.uiAlpha.toFixed(2)}:${introFrame.letterboxRatio.toFixed(
           3
-        )}:${introFrame.titleCardOpacity.toFixed(2)}:${introFrame.shotIndex}`;
+        )}:${introFrame.actIndex}:${subKey}`;
         if (lastIntroUISentRef.current !== uiKey) {
           lastIntroUISentRef.current = uiKey;
           onIntroFrameUpdateRef.current({
             mode: uiMode,
             uiAlpha: introFrame.uiAlpha,
             letterboxRatio: introFrame.letterboxRatio,
-            titleCardOpacity: introFrame.titleCardOpacity,
-            titleText: introFrame.titleText,
-            subtitleText: introFrame.subtitleText,
-            shotIndex: introFrame.shotIndex,
+            actIndex: introFrame.actIndex,
+            subtitle: sub,
           });
         }
       }
@@ -1464,45 +1840,60 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         lastCameraSentRef.current = { w, h, scatter, intro: overlayIntro };
       }
 
-      // 1. Background
+      // 1. Background (supports total pitch-black Void Blackout in Act I -> smooth starry night reveal!)
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
-      const gradientKey = `${w}:${h}:${frameTheme.bgGradient.join(':')}`;
-      if (backgroundGradientRef.current.key !== gradientKey) {
-        const gradient = ctx.createRadialGradient(w / 2, h * 0.45, 0, w / 2, h * 0.45, Math.max(w, h) * 0.75);
-        gradient.addColorStop(0, frameTheme.bgGradient[0]);
-        gradient.addColorStop(0.5, frameTheme.bgGradient[1]);
-        gradient.addColorStop(1, frameTheme.bgGradient[2]);
-        backgroundGradientRef.current = { key: gradientKey, gradient };
-      }
-      const bgGrad = backgroundGradientRef.current.gradient;
-      if (!bgGrad) {
-        animFrameRef.current = requestAnimationFrame(render);
-        return;
-      }
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, w, h);
-
-      // 2. Ambient Sparkles
-      ctx.globalCompositeOperation = 'lighter';
-      const sparkles = sparklesRef.current;
-      for (let i = 0; i < sparkles.length; i++) {
-        const f = sparkles[i];
-        f.y -= f.speed * dt * 60;
-        f.x += Math.sin(f.drift + f.y * 0.008) * 0.4;
-        if (f.y < -f.r) {
-          f.y = h + f.r;
-          f.x = rand(w, -w * 0.1);
+      if (introFrame.voidBlackout >= 0.998) {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, w, h);
+      } else {
+        const gradientKey = `${w}:${h}:${frameTheme.bgGradient.join(':')}`;
+        if (backgroundGradientRef.current.key !== gradientKey) {
+          const gradient = ctx.createRadialGradient(w / 2, h * 0.45, 0, w / 2, h * 0.45, Math.max(w, h) * 0.75);
+          gradient.addColorStop(0, frameTheme.bgGradient[0]);
+          gradient.addColorStop(0.5, frameTheme.bgGradient[1]);
+          gradient.addColorStop(1, frameTheme.bgGradient[2]);
+          backgroundGradientRef.current = { key: gradientKey, gradient };
         }
-        const size = f.r * 2;
-        const flick = 0.7 + 0.3 * Math.sin(time * 1.2 + f.drift);
-        const flare = Math.pow(Math.max(0, Math.sin(time * 0.7 + f.drift * 3)), 12);
-        ctx.globalAlpha = Math.min(1, f.alpha * (flick + flare)) * (0.35 + 0.65 * portraitClarity);
-        ctx.drawImage(sprites[0], f.x - size / 2, f.y - size / 2, size, size);
+        const bgGrad = backgroundGradientRef.current.gradient;
+        if (!bgGrad) {
+          animFrameRef.current = requestAnimationFrame(render);
+          return;
+        }
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+        if (introFrame.voidBlackout > 0.004) {
+          ctx.fillStyle = '#000000';
+          ctx.globalAlpha = introFrame.voidBlackout;
+          ctx.fillRect(0, 0, w, h);
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      const skyVisibility = Math.max(0, 1 - introFrame.voidBlackout * 1.12);
+
+      // 2. Ambient Sparkles (muted in total void, blooming softly as the night sky wakes up)
+      if (skyVisibility > 0.01) {
+        ctx.globalCompositeOperation = 'lighter';
+        const sparkles = sparklesRef.current;
+        for (let i = 0; i < sparkles.length; i++) {
+          const f = sparkles[i];
+          f.y -= f.speed * dt * 60;
+          f.x += Math.sin(f.drift + f.y * 0.008) * 0.4;
+          if (f.y < -f.r) {
+            f.y = h + f.r;
+            f.x = rand(w, -w * 0.1);
+          }
+          const size = f.r * 2;
+          const flick = 0.7 + 0.3 * Math.sin(time * 1.2 + f.drift);
+          const flare = Math.pow(Math.max(0, Math.sin(time * 0.7 + f.drift * 3)), 12);
+          ctx.globalAlpha = Math.min(1, f.alpha * (flick + flare)) * (0.35 + 0.65 * portraitClarity) * skyVisibility;
+          ctx.drawImage(sprites[0], f.x - size / 2, f.y - size / 2, size, size);
+        }
       }
 
       // 3. Meteors
-      if (frameSettings.showMeteors) {
+      if (frameSettings.showMeteors && skyVisibility > 0.2) {
         ctx.globalCompositeOperation = 'lighter';
         const meteors = meteorsRef.current;
         for (let i = 0; i < meteors.length; i++) {
@@ -1521,7 +1912,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
           lg.addColorStop(0, `rgba(${c0[0]},${c0[1]},${c0[2]},0)`);
           lg.addColorStop(1, `rgba(255,255,255,${0.9 * a})`);
 
-          ctx.globalAlpha = portraitClarity;
+          ctx.globalAlpha = portraitClarity * skyVisibility;
           ctx.strokeStyle = lg;
           ctx.lineWidth = 2.2;
           ctx.beginPath();
@@ -1530,43 +1921,23 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
           ctx.stroke();
 
           const sz = 16 * a;
-          ctx.globalAlpha = a * portraitClarity;
+          ctx.globalAlpha = a * portraitClarity * skyVisibility;
           ctx.drawImage(sprites[0], x - sz / 2, y - sz / 2, sz, sz);
         }
       }
 
-      // 3b. Shot 1 Solitary Descending Golden Spark Streak gliding gently down the night sky
-      if (isIntroActive && introFrame.shotIndex === 1 && introElapsedRef.current > 0.15) {
-        const sT = Math.min(1, (introElapsedRef.current - 0.15) / 2.25);
-        const sEase = 1 - Math.pow(1 - sT, 2.2);
-        const sx = w * 0.52 + Math.sin(sT * Math.PI * 1.4) * (w * 0.08);
-        const sy = h * (0.06 + sEase * 0.68);
-        const sAlpha = Math.sin(Math.min(1, sT * 1.15) * Math.PI) * 0.92;
-        if (sAlpha > 0.02) {
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          const tailLen = Math.min(h * 0.14, 95);
-          const streakGrad = ctx.createLinearGradient(sx, sy - tailLen, sx, sy);
-          streakGrad.addColorStop(0, 'rgba(253, 224, 71, 0)');
-          streakGrad.addColorStop(0.65, `rgba(253, 224, 71, ${(0.38 * sAlpha).toFixed(3)})`);
-          streakGrad.addColorStop(1, `rgba(255, 251, 235, ${(0.95 * sAlpha).toFixed(3)})`);
-          ctx.strokeStyle = streakGrad;
-          ctx.lineWidth = 2.2;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(sx - Math.cos(sT * Math.PI * 1.4) * 14, sy - tailLen);
-          ctx.lineTo(sx, sy);
-          ctx.stroke();
-
-          const gSpr = goldSparkSpriteRef.current || sprites[0];
-          const dSpr = diamondStarSpriteRef.current;
-          ctx.globalAlpha = sAlpha;
-          ctx.drawImage(gSpr, sx - 20, sy - 20, 40, 40);
-          if (dSpr) {
-            ctx.drawImage(dSpr, sx - 16, sy - 16, 32, 32);
-          }
-          ctx.restore();
-        }
+      // 3b. 4-Act Cinematic Intro 3D Particle Entities (Primordial Spark -> Reindeer -> Snowflake -> Twin Bells -> 万象归树)
+      if (isIntroActive) {
+        drawIntroEntities(ctx, projectFrame, introFrame, time, liveYaw, {
+          gold: goldSparkSpriteRef.current || sprites[0],
+          white: starlightSpriteRef.current || sprites[0],
+          emerald: emeraldSparkSpriteRef.current || sprites[0],
+          ruby: rubySparkSpriteRef.current || sprites[0],
+          ice: iceSparkSpriteRef.current || starlightSpriteRef.current || sprites[0],
+          diamond: diamondStarSpriteRef.current,
+          bokeh: snowBokehSpriteRef.current,
+          nova: supernovaSpriteRef.current,
+        });
       }
 
       // 4. Ground Glow (pre-rendered offscreen sprite — zero per-frame radial gradients!)
@@ -3109,31 +3480,30 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         }
       }
 
-      if (introFrame.shotTransitionFlash > 0.005) {
-        const fl = introFrame.shotTransitionFlash;
+      if (introFrame.transitionGlow > 0.005) {
+        const fl = introFrame.transitionGlow;
         const cx = w * 0.5;
         const cy = h * 0.48;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        // Soft warm champagne optical wash hiding the single Shot 1 -> Shot 2 camera cut at peak t = 2.60s
-        ctx.fillStyle = `rgba(255, 224, 158, ${(fl * 0.36).toFixed(3)})`;
+        ctx.fillStyle = `rgba(255, 224, 158, ${(fl * 0.26).toFixed(3)})`;
         ctx.fillRect(0, 0, w, h);
 
         const novaSpr = supernovaSpriteRef.current;
         if (novaSpr) {
-          const bloomSz = Math.max(w, h) * (0.65 + 0.65 * fl);
-          ctx.globalAlpha = Math.min(1, fl * 0.92);
+          const bloomSz = Math.max(w, h) * (0.55 + 0.55 * fl);
+          ctx.globalAlpha = Math.min(1, fl * 0.85);
           ctx.drawImage(novaSpr, cx - bloomSz / 2, cy - bloomSz / 2, bloomSz, bloomSz);
         }
 
-        // Sleek horizontal anamorphic lens flare sweep across the frame
-        const streakW = w * (0.75 + 0.45 * fl);
-        const streakH = Math.max(6, h * 0.045 * fl);
+        // Sleek horizontal anamorphic lens flare accent across Act transitions
+        const streakW = w * (0.65 + 0.45 * fl);
+        const streakH = Math.max(4, h * 0.032 * fl);
         const lgFlare = ctx.createLinearGradient(cx - streakW / 2, cy, cx + streakW / 2, cy);
         lgFlare.addColorStop(0, 'rgba(255, 215, 130, 0)');
-        lgFlare.addColorStop(0.28, `rgba(255, 232, 175, ${(fl * 0.52).toFixed(3)})`);
-        lgFlare.addColorStop(0.5, `rgba(255, 253, 240, ${(fl * 0.96).toFixed(3)})`);
-        lgFlare.addColorStop(0.72, `rgba(255, 232, 175, ${(fl * 0.52).toFixed(3)})`);
+        lgFlare.addColorStop(0.28, `rgba(255, 232, 175, ${(fl * 0.45).toFixed(3)})`);
+        lgFlare.addColorStop(0.5, `rgba(255, 253, 240, ${(fl * 0.92).toFixed(3)})`);
+        lgFlare.addColorStop(0.72, `rgba(255, 232, 175, ${(fl * 0.45).toFixed(3)})`);
         lgFlare.addColorStop(1, 'rgba(255, 215, 130, 0)');
         ctx.fillStyle = lgFlare;
         ctx.globalAlpha = 1;

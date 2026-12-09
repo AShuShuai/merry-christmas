@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { ChristmasTreeCanvas, CanvasHandle, IntroUIState } from './components/ChristmasTreeCanvas';
+import { CinematicSubtitleOverlay } from './components/CinematicSubtitleOverlay';
 import { ControlsPanel } from './components/ControlsPanel';
 import { FloatingPhotosOverlay } from './components/FloatingPhotosOverlay';
 import { HandTrackingWebcam } from './components/HandTrackingWebcam';
@@ -208,10 +209,8 @@ export const App: React.FC = () => {
     mode: 'waiting',
     uiAlpha: 0,
     letterboxRatio: 0,
-    titleCardOpacity: 0,
-    titleText: 'A Christmas Night',
-    subtitleText: 'For Chiara',
-    shotIndex: 0,
+    actIndex: 0,
+    subtitle: null,
   });
   const introModeRef = useRef<IntroUIState['mode']>('waiting');
   const handleIntroFrameUpdate = useCallback((next: IntroUIState) => {
@@ -462,11 +461,10 @@ export const App: React.FC = () => {
     }
   }, [requestPhotoClose, clearPendingTreeTransition]);
 
-  const titleWords = introUI.titleText.split(/\s+/).filter(Boolean);
   const isUiInteractive = introUI.uiAlpha > 0.01;
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#02050c] select-none">
+    <div className="relative w-screen h-screen overflow-hidden bg-[#000000] select-none">
       <ChristmasScene
         settings={settings}
         gestureState={gestureState}
@@ -510,76 +508,24 @@ export const App: React.FC = () => {
         </>
       )}
 
-      {/* Shot 1 Opening Cinema Title Card (Playfair Display Italic Gold, blur-to-sharp word-by-word) */}
-      {introUI.mode === 'playing' && introUI.titleCardOpacity > 0.01 && (
-        <div
-          aria-hidden="true"
-          className="fixed inset-0 z-[60] flex flex-col items-center justify-center px-6 text-center pointer-events-none"
-          style={{ opacity: introUI.titleCardOpacity }}
-        >
-          <h1
-            className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-3xl sm:text-5xl md:text-6xl font-semibold italic tracking-wide"
-            style={{
-              fontFamily: '"Playfair Display", Georgia, serif',
-              backgroundImage: 'linear-gradient(180deg, #fffdf4 0%, #fde68a 48%, #f59e0b 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-              filter: 'drop-shadow(0 0 24px rgba(251, 191, 36, 0.45))',
-            }}
-          >
-            {titleWords.map((word, idx) => (
-              <span
-                key={`${word}-${idx}`}
-                className="inline-block opacity-0"
-                style={{
-                  animation: 'cinemaWordReveal 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards',
-                  animationDelay: `${0.14 + idx * 0.16}s`,
-                }}
-              >
-                {word}
-              </span>
-            ))}
-          </h1>
-          <div
-            className="mt-4 h-[1px] w-40 sm:w-56 opacity-0"
-            style={{
-              background: 'linear-gradient(90deg, transparent, rgba(253, 224, 138, 0.9), transparent)',
-              animation: 'cinemaFlareExpand 1.1s cubic-bezier(0.16, 1, 0.3, 1) 0.45s forwards',
-            }}
-          />
-          <p
-            className="mt-3.5 text-xs sm:text-sm uppercase tracking-[0.26em] text-amber-100/85 opacity-0"
-            style={{
-              fontFamily: '"Cinzel", "Playfair Display", Georgia, serif',
-              animation: 'cinemaSubtitleFade 0.95s ease-out 0.62s forwards',
-            }}
-          >
-            {introUI.subtitleText}
-          </p>
-        </div>
-      )}
+      {/* 4-Act Bilingual Animated Cinema Subtitles (Chinese + Italian) */}
+      {introUI.mode === 'playing' && <CinematicSubtitleOverlay subtitle={introUI.subtitle} />}
 
-      {/* Autoplay-Unlock Minimalist Start Veil (rendered directly over the live snowy starry sky) */}
+      {/* Autoplay-Unlock Minimalist Start Veil on Pitch-Black Void (breathing canvas spark shines live above!) */}
       {introUI.mode === 'waiting' && (
-        <div className="fixed inset-0 z-[65] flex flex-col items-center justify-center bg-[#02050c]/20 px-6 text-center">
-          <div className="flex flex-col items-center">
-            <div
-              className="mb-5 h-[1px] w-24"
-              style={{
-                background: 'linear-gradient(90deg, transparent, rgba(253, 224, 138, 0.72), transparent)',
-              }}
-            />
+        <div className="fixed inset-0 z-[65] flex flex-col items-center justify-center bg-transparent px-6 text-center">
+          <div className="mt-40 sm:mt-48 flex flex-col items-center">
             <p
-              className="mb-2 text-xs sm:text-sm uppercase tracking-[0.32em] text-amber-200/75"
+              className="mb-2 text-[11px] sm:text-xs uppercase tracking-[0.34em] text-amber-200/75"
               style={{ fontFamily: '"Cinzel", Georgia, serif' }}
             >
               For Chiara
             </p>
             <h1
-              className="mb-8 text-3xl sm:text-5xl italic font-semibold tracking-wide text-amber-50/95"
+              className="mb-7 text-2xl sm:text-4xl italic font-semibold tracking-wide text-amber-50/95"
               style={{
                 fontFamily: '"Playfair Display", Georgia, serif',
-                textShadow: '0 0 28px rgba(251, 191, 36, 0.32)',
+                textShadow: '0 0 26px rgba(251, 191, 36, 0.34)',
               }}
             >
               A Christmas Night
@@ -588,7 +534,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={handleStartIntro}
-              className="group relative inline-flex items-center gap-3 rounded-full border border-amber-200/45 bg-amber-200/[0.08] px-8 py-3 text-sm font-medium tracking-[0.2em] uppercase text-amber-50 backdrop-blur-md transition-all duration-500 hover:border-amber-200/85 hover:bg-amber-200/[0.16] hover:shadow-[0_0_32px_rgba(251,191,36,0.28)] active:scale-95"
+              className="group relative inline-flex items-center gap-3 rounded-full border border-amber-200/45 bg-amber-200/[0.07] px-8 py-3 text-sm font-medium tracking-[0.22em] uppercase text-amber-50 backdrop-blur-md transition-all duration-500 hover:border-amber-200/85 hover:bg-amber-200/[0.16] hover:shadow-[0_0_32px_rgba(251,191,36,0.3)] active:scale-95"
               style={{ fontFamily: '"Cinzel", Georgia, serif' }}
             >
               <span className="h-1.5 w-1.5 rounded-full bg-amber-300 shadow-[0_0_10px_#fde047] transition-transform duration-500 group-hover:scale-125" />
