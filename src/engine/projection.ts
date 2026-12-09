@@ -16,6 +16,10 @@ export interface CameraRigOptions {
   camY?: number;
   camD?: number;
   roll?: number;
+  /** Optional 3D world look-at / pivot position (0, 0, 0 at rest -> pixel-identical to default) */
+  targetX?: number;
+  targetY?: number;
+  targetZ?: number;
 }
 
 export const CAM_D = 34;
@@ -40,6 +44,9 @@ export function createProjector(
   const camY = rig?.camY ?? CAM_Y;
   const camD = rig?.camD ?? CAM_D;
   const roll = rig?.roll ?? 0;
+  const targetX = rig?.targetX ?? 0;
+  const targetY = rig?.targetY ?? 0;
+  const targetZ = rig?.targetZ ?? 0;
   const hasRoll = Math.abs(roll) > 1e-5;
   const cr = hasRoll ? Math.cos(roll) : 1;
   const sr = hasRoll ? Math.sin(roll) : 0;
@@ -48,10 +55,13 @@ export function createProjector(
   const halfH = height * 0.5;
 
   return (x, y, z) => {
-    const x1 = x * cy - z * sy;
-    const z1 = x * sy + z * cy;
-    const y1 = y * cp - z1 * sp;
-    const zr = y * sp + z1 * cp;
+    const wx = x - targetX;
+    const wy = y - targetY;
+    const wz = z - targetZ;
+    const x1 = wx * cy - wz * sy;
+    const z1 = wx * sy + wz * cy;
+    const y1 = wy * cp - z1 * sp;
+    const zr = wy * sp + z1 * cp;
     const rawDist = camD - zr;
     const visible = rawDist >= NEAR_CLIP_Z;
     const depthAlpha = !visible

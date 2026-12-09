@@ -31,9 +31,15 @@ import {
   evaluateCinematicIntro,
   getRestingIntroFrame,
   getWaitingIntroFrame,
+  shortestAngleDiff,
   SKIP_BLEND_DURATION,
 } from '../engine/cinematicIntro';
-import { getIntroEntities, IntroEntityParticle, IntroParticleColor } from '../engine/introEntities';
+import {
+  ENTITY_STATIONS,
+  getIntroEntities,
+  IntroEntityParticle,
+  IntroParticleColor,
+} from '../engine/introEntities';
 import { processPortraitImage } from '../engine/portraitProcessor';
 import type { PortraitTargets } from '../engine/portraitProcessor';
 import { chimeAudio } from '../utils/audio';
@@ -665,7 +671,8 @@ function drawIntroEntities(
   project: Projector,
   frame: CinematicIntroFrame,
   time: number,
-  liveYaw: number,
+  w: number,
+  h: number,
   sprites: IntroEntitySprites
 ) {
   const entities = getIntroEntities();
@@ -685,9 +692,74 @@ function drawIntroEntities(
     }
   };
 
-  // 1. Act I / Waiting Veil: Primordial Breathing Spark with Optical Rack-Focus (bokeh -> diamond star)
+  // 0. True 3D Parallax Corridor Starfield & FPV Velocity Warp Streaks (fixed in 3D world space!)
+  const corridorAlpha = Math.max(0, 1 - frame.voidBlackout * 1.05);
+  if (corridorAlpha > 0.01) {
+    const warp = frame.fpvWarp;
+    const halfW = w * 0.5;
+    const halfH = h * 0.5;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const warpSegs: number[] = [];
+
+    for (let i = 0; i < entities.depthStars.length; i++) {
+      const ds = entities.depthStars[i];
+      const proj = project(ds.x, ds.y, ds.z);
+      if (!proj.visible) continue;
+      if (proj.x < -120 || proj.x > w + 120 || proj.y < -120 || proj.y > h + 120) continue;
+
+      const tw = 0.65 + 0.35 * Math.sin(time * 2.6 + ds.phase);
+      const depthFade = Math.min(1, proj.depthAlpha * Math.max(0.15, Math.min(1, 38 / Math.max(8, proj.dist))));
+      const a = ds.alpha * tw * corridorAlpha * depthFade;
+      if (a <= 0.01) continue;
+
+      if (ds.isBokeh && sprites.bokeh) {
+        const bSz = Math.max(8, Math.min(160, proj.scale * ds.size * 2.4));
+        ctx.globalAlpha = a * 0.72;
+        ctx.drawImage(sprites.bokeh, proj.x - bSz / 2, proj.y - bSz / 2, bSz, bSz);
+      } else {
+        const sz = Math.max(2, Math.min(28, proj.scale * ds.size));
+        ctx.globalAlpha = a;
+        ctx.drawImage(pickSprite(ds.color), proj.x - sz / 2, proj.y - sz / 2, sz, sz);
+
+        // During FPV Fly-Through / Dive, stars elongate radially away from screen center!
+        if (warp > 0.06 && proj.dist < 42) {
+          const dx = proj.x - halfW;
+          const dy = proj.y - halfH;
+          const d = Math.hypot(dx, dy);
+          if (d > 24) {
+            const streakLen = Math.min(125, (d / Math.max(w, h)) * 165 * warp * (22 / Math.max(5, proj.dist)));
+            const nx = dx / d;
+            const ny = dy / d;
+            warpSegs.push(proj.x - nx * streakLen, proj.y - ny * streakLen, proj.x, proj.y);
+          }
+        }
+      }
+    }
+
+    if (warpSegs.length > 0) {
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let s = 0; s < warpSegs.length; s += 4) {
+        ctx.moveTo(warpSegs[s], warpSegs[s + 1]);
+        ctx.lineTo(warpSegs[s + 2], warpSegs[s + 3]);
+      }
+      ctx.globalAlpha = 0.24 * warp * corridorAlpha;
+      ctx.strokeStyle = '#fde68a';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      ctx.globalAlpha = 0.55 * warp * corridorAlpha;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 1. Stage 1 / Waiting Veil: Primordial Breathing Spark at Station 1 (0, 0, +46) with Optical Rack-Focus
   if (frame.sparkAlpha > 0.005) {
-    const pCenter = project(0, 0, 0);
+    const pCenter = project(ENTITY_STATIONS.spark.x, ENTITY_STATIONS.spark.y, ENTITY_STATIONS.spark.z);
     if (pCenter.visible) {
       const f = frame.sparkFocus;
       const a = frame.sparkAlpha * pCenter.depthAlpha;
@@ -695,41 +767,41 @@ function drawIntroEntities(
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
 
-      // Out-of-focus bokeh halo (prominent at f = 0, tightens & fades as lens pulls focus to f = 1)
-      const bokehAlpha = a * (1 - f * 0.86) * 0.52;
+      const bokehAlpha = a * (1 - f * 0.86) * 0.54;
       if (sprites.bokeh && bokehAlpha > 0.008) {
-        const bokehSz = pCenter.scale * (3.6 - 2.35 * f) * pulse;
+        const bokehSz = pCenter.scale * (3.8 - 2.45 * f) * pulse;
         ctx.globalAlpha = bokehAlpha;
         ctx.drawImage(sprites.bokeh, pCenter.x - bokehSz / 2, pCenter.y - bokehSz / 2, bokehSz, bokehSz);
       }
 
-      // Warm golden breathing aura
       if (sprites.nova) {
-        const auraSz = pCenter.scale * (2.1 - 0.85 * f) * pulse;
-        ctx.globalAlpha = a * (0.38 + 0.32 * f);
+        const auraSz = pCenter.scale * (2.2 - 0.85 * f) * pulse;
+        ctx.globalAlpha = a * (0.4 + 0.34 * f);
         ctx.drawImage(sprites.nova, pCenter.x - auraSz / 2, pCenter.y - auraSz / 2, auraSz, auraSz);
       }
 
-      // Focused razor-sharp diamond star core emerging as f -> 1
-      const coreSz = pCenter.scale * (0.45 + 0.82 * f) * pulse;
+      const coreSz = pCenter.scale * (0.45 + 0.86 * f) * pulse;
       ctx.globalAlpha = a * (0.35 + 0.65 * f);
       ctx.drawImage(sprites.white, pCenter.x - coreSz / 2, pCenter.y - coreSz / 2, coreSz, coreSz);
       if (sprites.diamond && f > 0.12) {
-        const dSz = pCenter.scale * (0.65 + 1.55 * f) * (0.94 + 0.12 * Math.sin(time * 6));
+        const dSz = pCenter.scale * (0.7 + 1.65 * f) * (0.94 + 0.12 * Math.sin(time * 6));
         ctx.globalAlpha = a * Math.min(1, f * 1.15);
         ctx.drawImage(sprites.diamond, pCenter.x - dSz / 2, pCenter.y - dSz / 2, dSz, dSz);
       }
 
-      // Subtle orbiting genesis micro-motes awakening around the focused spark
       if (f > 0.25) {
         const moteA = a * Math.min(1, (f - 0.25) / 0.55);
         for (let m = 0; m < 8; m++) {
           const ang = m * (TAU / 8) + time * (0.9 + (m % 3) * 0.25);
-          const rad = (0.35 + 0.95 * f) * (0.8 + 0.2 * Math.sin(time * 2 + m));
-          const mp = project(Math.cos(ang) * rad, Math.sin(ang * 1.3) * rad * 0.45, Math.sin(ang) * rad);
+          const rad = (0.35 + 1.05 * f) * (0.8 + 0.2 * Math.sin(time * 2 + m));
+          const mp = project(
+            ENTITY_STATIONS.spark.x + Math.cos(ang) * rad,
+            ENTITY_STATIONS.spark.y + Math.sin(ang * 1.3) * rad * 0.45,
+            ENTITY_STATIONS.spark.z + Math.sin(ang) * rad
+          );
           if (!mp.visible) continue;
           const mSz = Math.max(2.5, mp.scale * 0.14);
-          ctx.globalAlpha = moteA * 0.65 * mp.depthAlpha;
+          ctx.globalAlpha = moteA * 0.68 * mp.depthAlpha;
           ctx.drawImage(m % 2 === 0 ? sprites.gold : sprites.white, mp.x - mSz / 2, mp.y - mSz / 2, mSz, mSz);
         }
       }
@@ -737,7 +809,7 @@ function drawIntroEntities(
     }
   }
 
-  // 2. Act I (1.9s -> 3.4s): Golden Stardust Shockwave awakening the starry night sky
+  // 2. Stage 1 (1.75s -> 3.1s): Golden Stardust Shockwave expanding from Station 1
   if (frame.shockwaveProgress > 0.002 && frame.shockwaveProgress < 0.998) {
     const sw = frame.shockwaveProgress;
     const swEase = 1 - Math.pow(1 - sw, 2.4);
@@ -746,22 +818,21 @@ function drawIntroEntities(
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < entities.shockwave.length; i++) {
       const m = entities.shockwave[i];
-      const r = 0.25 + swEase * 12.5 * m.speed;
+      const r = 0.3 + swEase * 14.0 * m.speed;
       const a = m.angle + swEase * 0.65;
-      const wx = Math.cos(a) * r;
-      const wy = Math.sin(m.tilt) * r * 0.36 + Math.sin(time * 3 + m.phase) * 0.18;
-      const wz = Math.sin(a) * r;
+      const wx = ENTITY_STATIONS.spark.x + Math.cos(a) * r;
+      const wy = ENTITY_STATIONS.spark.y + Math.sin(m.tilt) * r * 0.36 + Math.sin(time * 3 + m.phase) * 0.18;
+      const wz = ENTITY_STATIONS.spark.z + Math.sin(a) * r;
       const proj = project(wx, wy, wz);
       if (!proj.visible) continue;
-      const sz = Math.max(2.5, proj.scale * m.size * (1.25 - 0.45 * sw));
-      ctx.globalAlpha = swFade * 0.85 * proj.depthAlpha;
-      const spr = pickSprite(m.color);
-      ctx.drawImage(spr, proj.x - sz / 2, proj.y - sz / 2, sz, sz);
+      const sz = Math.max(2.5, proj.scale * m.size * (1.3 - 0.45 * sw));
+      ctx.globalAlpha = swFade * 0.88 * proj.depthAlpha;
+      ctx.drawImage(pickSprite(m.color), proj.x - sz / 2, proj.y - sz / 2, sz, sz);
     }
     ctx.restore();
   }
 
-  // 3. Act II & Act III: 3D Particle Christmas Sculptures + Helical Metamorphosis into Real Tree (万象归树)
+  // 3. Separated 3D Christmas Entity Stations + Holographic Filigree + 万象归树 Metamorphosis
   const hasEntities =
     frame.reindeerAlpha > 0.006 ||
     frame.snowflakeAlpha > 0.006 ||
@@ -773,16 +844,13 @@ function drawIntroEntities(
   const morph = frame.entityMorphProgress;
   const swirlEnv = morph > 0.001 && morph < 0.999 ? Math.sin(morph * Math.PI) : 0;
   const drawRibbons = morph > 0.04 && morph < 0.94;
-  const morphLag = Math.max(0, morph - 0.075);
+  const morphLag = Math.max(0, morph - 0.085);
   const swirlEnvLag = drawRibbons ? Math.sin(morphLag * Math.PI) : 0;
-
-  // World-space rotation aligned cleanly toward the camera so silhouettes read like cinema hero shots!
-  const camYaw = liveYaw + frame.yawOffset;
+  const filigreeFade = morph < 0.42 ? 1 - morph / 0.42 : 0;
 
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
 
-  // Collect ribbon line segments in a single batched stroke for silky 40 FPS during Act III vortex!
   const goldRibbonSegs: number[] = [];
   const emeraldRibbonSegs: number[] = [];
 
@@ -790,15 +858,23 @@ function drawIntroEntities(
     list: IntroEntityParticle[],
     groupAlpha: number,
     groupReveal: number,
+    filigreeColor: string,
     transformFn: (p: IntroEntityParticle, out: { x: number; y: number; z: number }) => void
   ) => {
     if (groupAlpha <= 0.006 || groupReveal <= 0.004) return;
     const pos = { x: 0, y: 0, z: 0 };
     const revealHead = groupReveal * 1.18;
+    const projCacheX: number[] = new Array(list.length);
+    const projCacheY: number[] = new Array(list.length);
+    const projVis: boolean[] = new Array(list.length);
+    const filigreeSegs: number[] = [];
 
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
-      if (p.revealOrder > revealHead) continue;
+      if (p.revealOrder > revealHead) {
+        projVis[i] = false;
+        continue;
+      }
       const localReveal = Math.min(1, (revealHead - p.revealOrder) / 0.18);
 
       transformFn(p, pos);
@@ -810,23 +886,38 @@ function drawIntroEntities(
         const swirlAngle = p.phase + morph * p.swirlTurns * TAU;
         const sR = p.swirlRadius * swirlEnv;
         wx = pos.x + (p.tx - pos.x) * morph + Math.cos(swirlAngle) * sR;
-        wy = pos.y + (p.ty - pos.y) * morph + Math.sin(p.phase + morph * Math.PI) * 0.95 * swirlEnv;
+        wy = pos.y + (p.ty - pos.y) * morph + Math.sin(p.phase + morph * Math.PI) * 1.15 * swirlEnv;
         wz = pos.z + (p.tz - pos.z) * morph + Math.sin(swirlAngle) * sR;
       }
 
       const proj = project(wx, wy, wz);
-      if (!proj.visible) continue;
+      if (!proj.visible) {
+        projVis[i] = false;
+        continue;
+      }
+      projCacheX[i] = proj.x;
+      projCacheY[i] = proj.y;
+      projVis[i] = true;
+
+      // Delicate holographic filigree energy edges make each sculpture read with razor clarity!
+      if (filigreeFade > 0.02 && p.linkPrev >= 0 && projVis[p.linkPrev]) {
+        const dx = proj.x - projCacheX[p.linkPrev];
+        const dy = proj.y - projCacheY[p.linkPrev];
+        if (dx * dx + dy * dy < 18000) {
+          filigreeSegs.push(projCacheX[p.linkPrev], projCacheY[p.linkPrev], proj.x, proj.y);
+        }
+      }
 
       if (drawRibbons && i % 3 === 0) {
         const lagAngle = p.phase + morphLag * p.swirlTurns * TAU;
         const sRLag = p.swirlRadius * swirlEnvLag;
         const lx = pos.x + (p.tx - pos.x) * morphLag + Math.cos(lagAngle) * sRLag;
-        const ly = pos.y + (p.ty - pos.y) * morphLag + Math.sin(p.phase + morphLag * Math.PI) * 0.95 * swirlEnvLag;
+        const ly = pos.y + (p.ty - pos.y) * morphLag + Math.sin(p.phase + morphLag * Math.PI) * 1.15 * swirlEnvLag;
         const lz = pos.z + (p.tz - pos.z) * morphLag + Math.sin(lagAngle) * sRLag;
         const pLag = project(lx, ly, lz);
         if (pLag.visible) {
           const dist2 = (proj.x - pLag.x) * (proj.x - pLag.x) + (proj.y - pLag.y) * (proj.y - pLag.y);
-          if (dist2 > 9 && dist2 < 26000) {
+          if (dist2 > 9 && dist2 < 42000) {
             if (p.color === 'emerald') {
               emeraldRibbonSegs.push(pLag.x, pLag.y, proj.x, proj.y);
             } else {
@@ -836,118 +927,122 @@ function drawIntroEntities(
         }
       }
 
-      const tw = 0.62 + 0.38 * Math.sin(time * 4.2 + p.phase);
-      const drawSz = Math.max(2.2, proj.scale * p.size * (0.9 + 0.34 * tw));
-      const alpha = Math.min(1, groupAlpha * localReveal * (0.68 + 0.32 * tw) * proj.depthAlpha);
+      const tw = 0.64 + 0.36 * Math.sin(time * 4.2 + p.phase);
+      const drawSz = Math.max(2.2, Math.min(64, proj.scale * p.size * (0.92 + 0.34 * tw)));
+      const alpha = Math.min(1, groupAlpha * localReveal * (0.7 + 0.3 * tw) * proj.depthAlpha);
       if (alpha <= 0.01) continue;
 
       ctx.globalAlpha = alpha;
-      const spr = pickSprite(p.color);
-      ctx.drawImage(spr, proj.x - drawSz / 2, proj.y - drawSz / 2, drawSz, drawSz);
+      ctx.drawImage(pickSprite(p.color), proj.x - drawSz / 2, proj.y - drawSz / 2, drawSz, drawSz);
 
       if (p.accent && sprites.diamond && morph < 0.72) {
-        const flareSz = drawSz * (1.85 + 0.55 * tw);
-        ctx.globalAlpha = alpha * (0.65 + 0.35 * tw) * (1 - morph * 0.85);
+        const flareSz = Math.min(96, drawSz * (1.85 + 0.55 * tw));
+        ctx.globalAlpha = alpha * (0.68 + 0.32 * tw) * (1 - morph * 0.85);
         ctx.drawImage(sprites.diamond, proj.x - flareSz / 2, proj.y - flareSz / 2, flareSz, flareSz);
       }
     }
+
+    if (filigreeSegs.length > 0 && filigreeFade > 0.02) {
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let s = 0; s < filigreeSegs.length; s += 4) {
+        ctx.moveTo(filigreeSegs[s], filigreeSegs[s + 1]);
+        ctx.lineTo(filigreeSegs[s + 2], filigreeSegs[s + 3]);
+      }
+      ctx.globalAlpha = 0.28 * groupAlpha * filigreeFade;
+      ctx.strokeStyle = filigreeColor;
+      ctx.lineWidth = 1.35;
+      ctx.stroke();
+    }
   };
 
-  // A. Leaping Starlight Reindeer (heroic 3/4 side silhouette sweeping smoothly across Act II-A!)
-  if (frame.reindeerAlpha > 0.006) {
-    const leap = frame.reindeerLeap;
-    const deerRotY = -camYaw + 0.24 - leap * 0.28;
-    const cosR = Math.cos(deerRotY);
-    const sinR = Math.sin(deerRotY);
-    const leapArcY = Math.sin(Math.min(1, leap) * Math.PI) * 1.45 - 0.15;
-    const leapShiftX = (leap - 0.52) * 3.6;
-    const pitchTilt = Math.cos(Math.min(1, leap) * Math.PI) * 0.14;
-    const cosP = Math.cos(pitchTilt);
-    const sinP = Math.sin(pitchTilt);
-    // Offset reindeer cleanly in camera-aligned horizontal travel
-    const travelCos = Math.cos(-camYaw);
-    const travelSin = Math.sin(-camYaw);
-    const originX = leapShiftX * travelCos;
-    const originZ = leapShiftX * travelSin;
-
-    renderGroup(entities.reindeer, frame.reindeerAlpha, frame.reindeerReveal, (p, out) => {
-      const gallopBob = Math.sin(time * 5.2 + p.x * 0.45) * 0.08;
-      const px = p.x * 0.92;
-      const py = p.y * 0.92 + gallopBob;
-      const pz = p.z * 0.92;
-      // Slight leaping pitch around Z
-      const tx = px * cosP - py * sinP;
-      const ty = px * sinP + py * cosP;
-      // Rotate into heroic 3/4 world alignment
-      out.x = tx * cosR - pz * sinR + originX;
-      out.y = ty + leapArcY;
-      out.z = tx * sinR + pz * cosR + originZ;
-    });
-  }
-
-  // B. 3D Crystal Fractal Snowflake (foreground crystalline facet spinning gently in 3D!)
+  // A. Station 1b: Giant Hollow 3D Crystal Snowflake Portal at (0, 0.2, +34)
+  // Camera flies straight THROUGH its luminous hexagonal center in Stage 2 (Foreground Framing + FPV!)
   if (frame.snowflakeAlpha > 0.006) {
-    const spinZ = time * 0.52;
-    const spinY = -camYaw + Math.sin(time * 0.65) * 0.42;
+    const spinZ = time * 0.42;
     const cosZ = Math.cos(spinZ);
     const sinZ = Math.sin(spinZ);
-    const cosY = Math.cos(spinY);
-    const sinY = Math.sin(spinY);
-    // Positioned gracefully slightly right-foreground in Act II-A camera space
-    const anchorCos = Math.cos(-camYaw);
-    const anchorSin = Math.sin(-camYaw);
-    const sfX = 3.1 * anchorCos - 2.4 * anchorSin;
-    const sfZ = 3.1 * anchorSin + 2.4 * anchorCos;
-    const sfY = 0.65 + Math.sin(time * 1.1) * 0.25;
+    const sfX = ENTITY_STATIONS.snowflakePortal.x;
+    const sfY = ENTITY_STATIONS.snowflakePortal.y;
+    const sfZ = ENTITY_STATIONS.snowflakePortal.z;
 
-    renderGroup(entities.snowflake, frame.snowflakeAlpha, frame.snowflakeReveal, (p, out) => {
-      const sx = p.x * 0.88;
-      const sy = p.y * 0.88;
-      const sz = p.z * 0.88;
-      const rzX = sx * cosZ - sy * sinZ;
-      const rzY = sx * sinZ + sy * cosZ;
-      out.x = rzX * cosY - sz * sinY + sfX;
-      out.y = rzY + sfY;
-      out.z = rzX * sinY + sz * cosY + sfZ;
+    renderGroup(entities.snowflake, frame.snowflakeAlpha, frame.snowflakeReveal, '#bae6fd', (p, out) => {
+      const rzX = p.x * cosZ - p.y * sinZ;
+      const rzY = p.x * sinZ + p.y * cosZ;
+      out.x = sfX + rzX;
+      out.y = sfY + rzY;
+      out.z = sfZ + p.z;
     });
   }
 
-  // C. Twin Sculpted 3D Christmas Bells & Ruby Satin Bow (Act II-B centerpiece!)
+  // B. Station 2: Leaping Starlight Reindeer in its own wide open 3D sky (-24 -> -12, y ~ 2..4, z ~ 22 -> 18)
+  // Fixed heroic world heading (NO -camYaw cancellation!) -> TRUE 3D parallax & low-angle perspective!
+  if (frame.reindeerAlpha > 0.006) {
+    const leap = frame.reindeerLeap;
+    const originX = ENTITY_STATIONS.reindeerStart.x + (ENTITY_STATIONS.reindeerEnd.x - ENTITY_STATIONS.reindeerStart.x) * leap;
+    const originY =
+      ENTITY_STATIONS.reindeerStart.y +
+      (ENTITY_STATIONS.reindeerEnd.y - ENTITY_STATIONS.reindeerStart.y) * leap +
+      Math.sin(Math.min(1, leap) * Math.PI) * 1.1;
+    const originZ = ENTITY_STATIONS.reindeerStart.z + (ENTITY_STATIONS.reindeerEnd.z - ENTITY_STATIONS.reindeerStart.z) * leap;
+
+    const deerHeading = 0.26; // Subtle heroic 3D angle facing forward-right along its leap path
+    const cosH = Math.cos(deerHeading);
+    const sinH = Math.sin(deerHeading);
+    const pitchTilt = Math.cos(Math.min(1, leap) * Math.PI) * 0.16;
+    const cosP = Math.cos(pitchTilt);
+    const sinP = Math.sin(pitchTilt);
+
+    renderGroup(entities.reindeer, frame.reindeerAlpha, frame.reindeerReveal, '#fde68a', (p, out) => {
+      const gallopBob = Math.sin(time * 5.4 + p.x * 0.45) * 0.08;
+      const px = p.x * 0.96;
+      const py = p.y * 0.96 + gallopBob;
+      const pz = p.z * 0.96;
+      const tx = px * cosP - py * sinP;
+      const ty = px * sinP + py * cosP;
+      out.x = originX + tx * cosH - pz * sinH;
+      out.y = originY + ty;
+      out.z = originZ + tx * sinH + pz * cosH;
+    });
+  }
+
+  // C. Station 3: Giant Sculpted 3D Twin Christmas Bells & Ruby Bow at (+22, 2.2, +13)
+  // Fixed world orientation -> Wide-Angle Close-Up camera orbits cleanly around all 3D surfaces!
   if (frame.bellsAlpha > 0.006) {
-    const bellYaw = -camYaw + Math.sin(time * 0.85) * 0.24;
-    const cosB = Math.cos(bellYaw);
-    const sinB = Math.sin(bellYaw);
-    const sway = Math.sin(time * 3.1) * 0.06;
+    const sway = Math.sin(time * 3.1) * 0.07;
     const cosS = Math.cos(sway);
     const sinS = Math.sin(sway);
+    const bX = ENTITY_STATIONS.bells.x;
+    const bY = ENTITY_STATIONS.bells.y;
+    const bZ = ENTITY_STATIONS.bells.z;
 
-    renderGroup(entities.bells, frame.bellsAlpha, frame.bellsReveal, (p, out) => {
-      const bx = p.x * 1.08;
-      const by = p.y * 1.08;
-      const bz = p.z * 1.08;
-      const swX = bx * cosS - by * sinS;
-      const swY = bx * sinS + by * cosS;
-      out.x = swX * cosB - bz * sinB;
-      out.y = swY + 0.55;
-      out.z = swX * sinB + bz * cosB;
+    renderGroup(entities.bells, frame.bellsAlpha, frame.bellsReveal, '#fcd34d', (p, out) => {
+      const swX = p.x * cosS - p.y * sinS;
+      const swY = p.x * sinS + p.y * cosS;
+      out.x = bX + swX;
+      out.y = bY + swY;
+      out.z = bZ + p.z;
     });
   }
 
-  // D. Orbiting Holographic Mini-Gifts & Luminous Holiday Baubles
+  // D. Station 3b: Wide-Radius Orbiting Holographic Mini-Gifts & Baubles around the Bells Station
   if (frame.ornamentsAlpha > 0.006) {
-    const orbYaw = -camYaw + time * 0.28;
+    const orbYaw = time * 0.34;
     const cosO = Math.cos(orbYaw);
     const sinO = Math.sin(orbYaw);
+    const bX = ENTITY_STATIONS.bells.x;
+    const bY = ENTITY_STATIONS.bells.y;
+    const bZ = ENTITY_STATIONS.bells.z;
 
-    renderGroup(entities.ornaments, frame.ornamentsAlpha, frame.ornamentsReveal, (p, out) => {
-      const bob = Math.sin(time * 1.8 + p.phase) * 0.16;
-      out.x = p.x * cosO - p.z * sinO;
-      out.y = p.y + bob + 0.25;
-      out.z = p.x * sinO + p.z * cosO;
+    renderGroup(entities.ornaments, frame.ornamentsAlpha, frame.ornamentsReveal, '#6ee7b7', (p, out) => {
+      const bob = Math.sin(time * 1.9 + p.phase) * 0.22;
+      out.x = bX + p.x * cosO - p.z * sinO;
+      out.y = bY + p.y + bob;
+      out.z = bZ + p.x * sinO + p.z * cosO;
     });
   }
 
-  // Batched luminous convergence ribbons during Act III 万象归树 metamorphosis
+  // Batched luminous convergence ribbons during Stage 5 万象归树 metamorphosis
   if (goldRibbonSegs.length > 0) {
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -955,14 +1050,14 @@ function drawIntroEntities(
       ctx.moveTo(goldRibbonSegs[s], goldRibbonSegs[s + 1]);
       ctx.lineTo(goldRibbonSegs[s + 2], goldRibbonSegs[s + 3]);
     }
-    ctx.globalAlpha = 0.28 * swirlEnv;
+    ctx.globalAlpha = 0.32 * swirlEnv;
     ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 3.2;
+    ctx.lineWidth = 3.4;
     ctx.stroke();
 
-    ctx.globalAlpha = 0.55 * swirlEnv;
+    ctx.globalAlpha = 0.62 * swirlEnv;
     ctx.strokeStyle = '#fef9c3';
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = 1.2;
     ctx.stroke();
   }
 
@@ -973,9 +1068,9 @@ function drawIntroEntities(
       ctx.moveTo(emeraldRibbonSegs[s], emeraldRibbonSegs[s + 1]);
       ctx.lineTo(emeraldRibbonSegs[s + 2], emeraldRibbonSegs[s + 3]);
     }
-    ctx.globalAlpha = 0.3 * swirlEnv;
+    ctx.globalAlpha = 0.34 * swirlEnv;
     ctx.strokeStyle = '#34d399';
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 2.8;
     ctx.stroke();
   }
 
@@ -1662,21 +1757,21 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         const tIntro = introElapsedRef.current;
         introFrame = evaluateCinematicIntro(tIntro);
 
-        // Synchronized 4-Act Web Audio Cues
+        // Synchronized 6-Stage Web Audio Cues
         const cues = introAudioCuesRef.current;
-        if (tIntro >= 1.9 && !cues.sparkBloom) {
+        if (tIntro >= 1.75 && !cues.sparkBloom) {
           cues.sparkBloom = true;
           chimeAudio.playSparkBloomPad();
         }
-        if (tIntro >= 3.4 && !cues.reindeer) {
+        if (tIntro >= 4.05 && !cues.reindeer) {
           cues.reindeer = true;
           chimeAudio.playChristmasEntitiesCelesta('reindeer');
         }
-        if (tIntro >= 5.8 && !cues.bells) {
+        if (tIntro >= 8.05 && !cues.bells) {
           cues.bells = true;
           chimeAudio.playChristmasEntitiesCelesta('bells');
         }
-        if (tIntro >= 8.2 && !cues.morph) {
+        if (tIntro >= 11.25 && !cues.morph) {
           cues.morph = true;
           chimeAudio.playMetamorphosisCrescendo();
         }
@@ -1749,11 +1844,15 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         }
       }
 
-      // Camera Angle, Rig & Zoom (exact C1 continuity on yaw at t = 11.6s -> ZERO snap, ZERO brake!)
+      // Camera Angle, 6-DOF World Rig & Zoom (exact C1 continuity on yaw at t = 19.5s -> ZERO snap, ZERO brake!)
       const effFocal = focal * (isIntroActive ? introFrame.zoom : zoomRef.current);
       const autoAngle = frameSettings.autoRotate ? time * frameSettings.rotationSpeed + Math.sin(time * 0.4) * 0.1 : 0;
       const liveYaw = autoAngle + manualRotRef.current.yaw;
-      const yaw = isIntroActive ? liveYaw + introFrame.yawOffset : liveYaw;
+      const yaw = isIntroActive
+        ? introFrame.liveYawBlend <= 0.0001
+          ? introFrame.cameraYaw
+          : liveYaw + shortestAngleDiff(liveYaw, introFrame.cameraYaw) * (1 - introFrame.liveYawBlend)
+        : liveYaw;
       const pitch = isIntroActive ? introFrame.pitch : manualRotRef.current.pitch;
       const cameraRig = isIntroActive
         ? {
@@ -1761,6 +1860,9 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
             camY: introFrame.camY,
             camD: introFrame.camD,
             roll: introFrame.roll,
+            targetX: introFrame.targetX,
+            targetY: introFrame.targetY,
+            targetZ: introFrame.targetZ,
           }
         : undefined;
       const projectFrame = createProjector(yaw, pitch, w, h, effFocal, cameraRig);
@@ -1926,9 +2028,9 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         }
       }
 
-      // 3b. 4-Act Cinematic Intro 3D Particle Entities (Primordial Spark -> Reindeer -> Snowflake -> Twin Bells -> 万象归树)
+      // 3b. 6-Stage Pro-Camera 3D Particle Stations & True 3D Parallax Corridor
       if (isIntroActive) {
-        drawIntroEntities(ctx, projectFrame, introFrame, time, liveYaw, {
+        drawIntroEntities(ctx, projectFrame, introFrame, time, w, h, {
           gold: goldSparkSpriteRef.current || sprites[0],
           white: starlightSpriteRef.current || sprites[0],
           emerald: emeraldSparkSpriteRef.current || sprites[0],
@@ -3478,6 +3580,34 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
           ctx.drawImage(vignetteCacheRef.current.canvas, 0, 0, w, h);
           ctx.restore();
         }
+      }
+
+      // Whip-Pan (甩镜头) horizontal optical speed-streak motion blur!
+      if (Math.abs(introFrame.whipStreak) > 0.02) {
+        const ws = Math.abs(introFrame.whipStreak);
+        const dir = Math.sign(introFrame.whipStreak);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 22; k++) {
+          const yFrac = ((k * 0.6180339887) % 1) * 0.78 + 0.11;
+          const sy = h * yFrac;
+          const len = w * (0.28 + ((k * 37) % 10) * 0.05) * ws;
+          const phase = ((time * 4.5 + k * 0.29) % 1) * (w + len) - len;
+          const x0 = dir > 0 ? phase : w - phase;
+          const x1 = x0 + dir * len;
+          const g = ctx.createLinearGradient(x0, sy, x1, sy);
+          g.addColorStop(0, 'rgba(255, 226, 150, 0)');
+          g.addColorStop(0.5, `rgba(255, 245, 210, ${(0.28 * ws).toFixed(3)})`);
+          g.addColorStop(1, 'rgba(255, 226, 150, 0)');
+          ctx.strokeStyle = g;
+          ctx.lineWidth = k % 3 === 0 ? 2.6 : 1.3;
+          ctx.beginPath();
+          ctx.moveTo(x0, sy);
+          ctx.lineTo(x1, sy);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
 
       if (introFrame.transitionGlow > 0.005) {

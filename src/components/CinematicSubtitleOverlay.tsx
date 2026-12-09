@@ -19,8 +19,8 @@ export const CinematicSubtitleOverlay = React.memo<Props>(({ subtitle }) => {
     subtitle.position === 'center'
       ? 'inset-x-0 top-[60%] sm:top-[61%]'
       : subtitle.position === 'top'
-        ? 'inset-x-0 top-[clamp(50px,11vh,104px)]'
-        : 'inset-x-0 bottom-[clamp(56px,14.5vh,130px)]';
+        ? 'inset-x-0 top-[clamp(48px,11.5vh,108px)]'
+        : 'inset-x-0 bottom-[clamp(66px,15.5vh,144px)]';
 
   const isTopCompact = subtitle.position === 'top';
   const zhFont = '"Noto Serif SC", "Songti SC", "STSong", Georgia, serif';
