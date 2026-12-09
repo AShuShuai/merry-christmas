@@ -51,6 +51,16 @@ export interface DepthParallaxStar {
   isBokeh: boolean;
 }
 
+export interface ImpactBurstMote {
+  vx: number;
+  vy: number;
+  vz: number;
+  size: number;
+  phase: number;
+  color: IntroParticleColor;
+  accent: boolean;
+}
+
 export interface IntroEntityDataset {
   reindeer: IntroEntityParticle[];
   snowflake: IntroEntityParticle[];
@@ -58,6 +68,7 @@ export interface IntroEntityDataset {
   ornaments: IntroEntityParticle[];
   sleigh: IntroEntityParticle[];
   shockwave: ShockwaveMote[];
+  impactBurst: ImpactBurstMote[];
   depthStars: DepthParallaxStar[];
 }
 
@@ -1178,108 +1189,213 @@ function buildSantaSleigh(rng: () => number): IntroEntityParticle[] {
     }
   }
 
-  // Crossbar bridges linking left & right sleigh sides
+  // Crossbar bridges & twin glowing golden lanterns on the front sleigh prow!
   for (let b = 0; b < 5; b++) {
     const zc = -0.7 + (b / 4) * 1.4;
     pushPt(2.96, 1.08, zc, 'gold', 0.14, 0.64);
     pushPt(-3.25, 1.52, zc, 'gold', 0.14, 0.14);
   }
+  for (const side of [-1, 1]) {
+    pushPt(2.98, 1.32, side * 0.84, 'gold', 0.28, 0.66, true);
+    pushPt(2.98, 1.32, side * 0.84, 'white', 0.18, 0.68, true);
+  }
 
-  // 3. SANTA CLAUS (圣诞老人) seated proudly inside the sleigh (x ≈ 0.35, y ≈ 0.4..3.2)
-  // Jolly ruby volumetric coat torso + white front fur trim + golden belt
-  const santaRings = [
-    { y: 0.55, r: 0.64 },
-    { y: 0.92, r: 0.70 },
-    { y: 1.32, r: 0.66 },
-    { y: 1.68, r: 0.54 },
+  // 3. ANATOMICALLY REALISTIC 3D SANTA CLAUS (圣诞老人) seated proudly inside the sleigh!
+  // 3a. Layered Volumetric Ruby Coat, Jolly Belly, White Fur Hem/Placket & Golden Buckled Belt
+  const santaCoatSlices = [
+    { x: 0.34, y: 0.38, rx: 0.72, rz: 0.64, isHem: true, isBelt: false, isCollar: false },
+    { x: 0.36, y: 0.68, rx: 0.78, rz: 0.68, isHem: false, isBelt: false, isCollar: false },
+    { x: 0.38, y: 0.98, rx: 0.80, rz: 0.70, isHem: false, isBelt: true, isCollar: false },
+    { x: 0.36, y: 1.28, rx: 0.74, rz: 0.66, isHem: false, isBelt: false, isCollar: false },
+    { x: 0.34, y: 1.56, rx: 0.66, rz: 0.62, isHem: false, isBelt: false, isCollar: false },
+    { x: 0.36, y: 1.82, rx: 0.54, rz: 0.54, isHem: false, isBelt: false, isCollar: true },
   ];
-  for (let r = 0; r < santaRings.length; r++) {
-    const sr = santaRings[r];
-    const pts = 11;
+  for (let s = 0; s < santaCoatSlices.length; s++) {
+    const sl = santaCoatSlices[s];
+    const pts = 14;
+    let prevBelt = -1;
     for (let k = 0; k < pts; k++) {
       const th = (k / pts) * Math.PI * 2;
-      const sx = 0.32 + Math.cos(th) * sr.r;
-      const sz = Math.sin(th) * sr.r * 0.86;
-      const isFrontTrim = Math.cos(th) > 0.75;
-      const isBelt = r === 1 && Math.abs(Math.sin(th)) < 0.35 && Math.cos(th) > 0;
-      const col: IntroParticleColor = isBelt ? 'gold' : isFrontTrim || r === 3 ? 'white' : 'ruby';
-      pushPt(sx, sr.y, sz, col, isBelt ? 0.2 : 0.16, 0.38 + r * 0.08, isBelt);
+      const sx = sl.x + Math.cos(th) * sl.rx;
+      const sz = Math.sin(th) * sl.rz;
+      const isFrontPlacket = Math.cos(th) > 0.82 && Math.abs(Math.sin(th)) < 0.38;
+      const isBuckle = sl.isBelt && Math.cos(th) > 0.86;
+      const col: IntroParticleColor = isBuckle
+        ? 'gold'
+        : sl.isHem || sl.isCollar || isFrontPlacket
+          ? 'white'
+          : sl.isBelt
+            ? 'gold'
+            : 'ruby';
+      prevBelt = pushPt(
+        sx,
+        sl.y,
+        sz,
+        col,
+        isBuckle ? 0.26 : sl.isHem || sl.isCollar ? 0.17 : 0.16,
+        0.34 + s * 0.06,
+        isBuckle,
+        sl.isBelt || sl.isCollar ? prevBelt : -1
+      );
     }
   }
 
-  // Santa's Head & Luminous White Fluffy Beard
-  for (let i = 0; i < 16; i++) {
-    const phi = Math.acos(1 - (2 * (i + 0.5)) / 16);
-    const th = Math.PI * (1 + Math.sqrt(5)) * i;
-    const hx = 0.48 + Math.sin(phi) * Math.cos(th) * 0.38;
-    const hy = 2.18 + Math.cos(phi) * 0.38;
-    const hz = Math.sin(phi) * Math.sin(th) * 0.35;
-    const isBeard = hy < 2.22 && hx > 0.44;
-    pushPt(hx, hy, hz, isBeard ? 'white' : 'gold', isBeard ? 0.17 : 0.13, 0.65);
+  // Seated Santa's Legs & Twin Boots resting on the sleigh floorboard
+  for (const side of [-1, 1]) {
+    sampleSideCurve(
+      { x: 0.62, y: 0.36 },
+      { x: 1.12, y: 0.34 },
+      { x: 1.48, y: 0.12 },
+      { x: 1.66, y: -0.28 },
+      9,
+      side * 0.28,
+      (t) => (t > 0.72 ? 'gold' : 'ruby'),
+      0.16,
+      0.42,
+      0.56
+    );
+    pushPt(1.82, -0.32, side * 0.28, 'gold', 0.18, 0.56);
   }
-  // Flowing white beard tuft below chin
-  sampleSideCurve(
-    { x: 0.85, y: 2.08 },
-    { x: 1.06, y: 1.82 },
-    { x: 0.96, y: 1.56 },
-    { x: 0.68, y: 1.48 },
-    9,
-    0,
-    () => 'white',
-    0.17,
-    0.66,
-    0.74
-  );
 
-  // Iconic Sweeping Ruby Santa Hat with Fluffy White Brim & Sparkling Diamond Pom-Pom!
-  for (let k = 0; k < 12; k++) {
-    const th = (k / 12) * Math.PI * 2;
-    pushPt(0.45 + Math.cos(th) * 0.42, 2.48, Math.sin(th) * 0.38, 'white', 0.17, 0.72);
+  // 3b. Sculpted 3D Head, Twinkling Eyes, Rosy Nose, Curled Mustache Wings & Cascading Multi-Strand Beard!
+  const headCenter = { x: 0.48, y: 2.24, z: 0 };
+  for (let i = 0; i < 24; i++) {
+    const phi = Math.acos(1 - (2 * (i + 0.5)) / 24);
+    const th = Math.PI * (1 + Math.sqrt(5)) * i;
+    const hx = headCenter.x + Math.sin(phi) * Math.cos(th) * 0.42;
+    const hy = headCenter.y + Math.cos(phi) * 0.42;
+    const hz = Math.sin(phi) * Math.sin(th) * 0.38;
+    const isCheekOrBeard = hy < 2.22 && hx > 0.45;
+    pushPt(hx, hy, hz, isCheekOrBeard ? 'white' : 'gold', isCheekOrBeard ? 0.17 : 0.13, 0.62);
   }
+  // Twinkling eyes + jolly rosy nose tip
+  pushPt(0.84, 2.34, 0.15, 'white', 0.2, 0.68, true);
+  pushPt(0.84, 2.34, -0.15, 'white', 0.2, 0.68, true);
+  pushPt(0.94, 2.22, 0, 'ruby', 0.18, 0.68);
+
+  // Sculpted Twin Curled Mustache Wings (left & right!)
+  for (const side of [-1, 1]) {
+    sampleSideCurve(
+      { x: 0.92, y: 2.10 },
+      { x: 0.98, y: 2.04 },
+      { x: 0.88, y: 1.98 },
+      { x: 0.78, y: 2.04 },
+      7,
+      side * 0.22,
+      () => 'white',
+      0.16,
+      0.66,
+      0.72
+    );
+  }
+  // Lush Multi-Strand Cascading 3D White Beard draping over Santa's chest!
+  const beardStrands = [-0.26, -0.13, 0, 0.13, 0.26];
+  for (const bz of beardStrands) {
+    const centerBoost = 1 - Math.abs(bz) * 1.4;
+    sampleSideCurve(
+      { x: 0.86, y: 2.04 },
+      { x: 1.18, y: 1.80 },
+      { x: 1.14, y: 1.48 - centerBoost * 0.16 },
+      { x: 0.84, y: 1.24 - centerBoost * 0.22 },
+      10,
+      bz,
+      () => 'white',
+      0.17,
+      0.66,
+      0.76
+    );
+  }
+
+  // 3c. Plush Drooping 3D Ruby Santa Hat with Thick White Fur Brim & Huge Sparkling Diamond Pom-Pom!
+  for (let ring = 0; ring < 2; ring++) {
+    for (let k = 0; k < 14; k++) {
+      const th = (k / 14) * Math.PI * 2 + ring * 0.22;
+      pushPt(
+        0.46 + Math.cos(th) * (0.46 + ring * 0.04),
+        2.54 + ring * 0.1,
+        Math.sin(th) * (0.42 + ring * 0.04),
+        'white',
+        0.18,
+        0.72
+      );
+    }
+  }
+  // 3D volumetric hat cone curving back gracefully to the pom-pom
+  const hatSpine: { x: number; y: number; r: number }[] = [
+    { x: 0.42, y: 2.74, r: 0.38 },
+    { x: 0.22, y: 3.04, r: 0.30 },
+    { x: -0.08, y: 3.22, r: 0.22 },
+    { x: -0.40, y: 3.16, r: 0.14 },
+    { x: -0.68, y: 2.94, r: 0.08 },
+  ];
+  let prevHatCrest = -1;
+  for (let hs = 0; hs < hatSpine.length; hs++) {
+    const h = hatSpine[hs];
+    prevHatCrest = pushPt(h.x, h.y + h.r, 0, 'ruby', 0.17, 0.74 + hs * 0.03, false, prevHatCrest);
+    const pts = Math.max(5, Math.round(h.r * 24));
+    for (let k = 0; k < pts; k++) {
+      const th = (k / pts) * Math.PI * 2;
+      pushPt(h.x + Math.cos(th) * h.r * 0.5, h.y + Math.sin(th) * h.r, Math.cos(th) * h.r, 'ruby', 0.15, 0.74 + hs * 0.03);
+    }
+  }
+  // Fluffy glowing diamond pom-pom cluster at hat tip
+  for (let p = 0; p < 7; p++) {
+    const ang = (p / 7) * Math.PI * 2;
+    pushPt(-0.76 + Math.cos(ang) * 0.14, 2.86 + Math.sin(ang) * 0.14, (p % 2 === 0 ? 1 : -1) * 0.08, 'white', 0.2, 0.88, p === 0);
+  }
+  pushPt(-0.76, 2.86, 0, 'white', 0.32, 0.9, true);
+
+  // 3d. Left Arm Holding Glowing Golden Reins Forward + Articulated Right Arm Casting the Multicolor Star!
   sampleSideCurve(
-    { x: 0.68, y: 2.55 },
-    { x: 0.38, y: 3.12 },
-    { x: -0.18, y: 3.28 },
-    { x: -0.62, y: 2.88 },
-    14,
-    0,
-    (t) => (t > 0.88 ? 'white' : 'ruby'),
-    0.17,
-    0.74,
-    0.88,
-    true
-  );
-  sampleSideCurve(
-    { x: 0.16, y: 2.52 },
-    { x: -0.05, y: 2.88 },
-    { x: -0.35, y: 3.02 },
-    { x: -0.62, y: 2.88 },
-    10,
+    { x: 0.52, y: 1.62 },
+    { x: 1.05, y: 1.44 },
+    { x: 1.55, y: 1.38 },
+    { x: 2.02, y: 1.42 },
+    11,
+    -0.46,
+    (t) => (t > 0.78 ? 'white' : 'ruby'),
     0.16,
-    () => 'ruby',
-    0.14,
+    0.62,
+    0.78
+  );
+  // Glowing golden sleigh reins streaming forward from Santa's left hand to the prow
+  sampleSideCurve(
+    { x: 2.04, y: 1.42 },
+    { x: 2.65, y: 1.24 },
+    { x: 3.18, y: 1.05 },
+    { x: 3.65, y: 0.92 },
+    10,
+    -0.44,
+    () => 'gold',
+    0.12,
     0.74,
     0.86
   );
-  pushPt(-0.66, 2.86, 0, 'white', 0.28, 0.88, true);
 
-  // Santa's Raised Casting Arm extending forward-up (exact launch point of the Magic Star!)
+  // Right Articulated 3D Casting Arm (shoulder -> raised elbow -> fur cuff -> star-holding hand!)
   sampleSideCurve(
-    { x: 0.72, y: 1.62 },
-    { x: 1.28, y: 1.95 },
-    { x: 1.72, y: 2.25 },
-    { x: 2.18, y: 2.48 },
-    13,
-    0.34,
+    { x: 0.58, y: 1.66 },
+    { x: 1.18, y: 1.84 },
+    { x: 1.72, y: 2.18 },
+    { x: 2.22, y: 2.52 },
+    15,
+    0.44,
     (t) => (t > 0.78 ? 'white' : 'ruby'),
-    0.16,
-    0.72,
+    0.17,
+    0.7,
     0.92,
     true
   );
-  // Warm golden starlight gathering in Santa's raised hand before throwing!
-  pushPt(2.26, 2.54, 0.34, 'gold', 0.3, 0.92, true);
-  pushPt(2.26, 2.54, 0.34, 'white', 0.22, 0.94, true);
+  // White fur wrist cuff ring on casting arm
+  for (let c = 0; c < 6; c++) {
+    const ca = (c / 6) * Math.PI * 2;
+    pushPt(2.05 + Math.cos(ca) * 0.14, 2.40 + Math.sin(ca) * 0.14, 0.44 + Math.cos(ca) * 0.14, 'white', 0.16, 0.88);
+  }
+  // Prismatic Multicolor Magic Star glowing in Santa's raised hand right before launch!
+  pushPt(2.28, 2.58, 0.44, 'gold', 0.32, 0.92, true);
+  pushPt(2.32, 2.62, 0.48, 'emerald', 0.22, 0.93, true);
+  pushPt(2.24, 2.62, 0.40, 'ruby', 0.22, 0.93, true);
+  pushPt(2.28, 2.54, 0.44, 'ice', 0.24, 0.94, true);
 
   // 4. Overflowing Gift Sack Behind Santa (x ≈ -1.65, y ≈ 0.45..2.35)
   for (let g = 0; g < 36; g++) {
@@ -1331,6 +1447,28 @@ function buildSantaSleigh(rng: () => number): IntroEntityParticle[] {
     false
   );
 
+  return out;
+}
+
+function buildImpactBurst(rng: () => number): ImpactBurstMote[] {
+  const out: ImpactBurstMote[] = [];
+  const palette: IntroParticleColor[] = ['gold', 'ruby', 'emerald', 'ice', 'white'];
+  const count = 104;
+  for (let i = 0; i < count; i++) {
+    const az = rng() * Math.PI * 2;
+    // Upper hemisphere dome explosion shooting outward & upward from the snowy ground!
+    const el = 0.08 + rng() * (Math.PI * 0.44);
+    const speed = 3.8 + rng() * 9.8;
+    out.push({
+      vx: Math.cos(az) * Math.cos(el) * speed,
+      vy: Math.sin(el) * speed * 1.05,
+      vz: Math.sin(az) * Math.cos(el) * speed,
+      size: 0.18 + rng() * 0.26,
+      phase: rng() * Math.PI * 2,
+      color: palette[i % palette.length],
+      accent: i % 6 === 0,
+    });
+  }
   return out;
 }
 
@@ -1392,6 +1530,7 @@ export function getIntroEntities(): IntroEntityDataset {
     ornaments: buildHolidayOrnaments(rng),
     sleigh: buildSantaSleigh(rng),
     shockwave: buildShockwave(rng),
+    impactBurst: buildImpactBurst(rng),
     depthStars: buildDepthStars(rng),
   };
   return cachedDataset;

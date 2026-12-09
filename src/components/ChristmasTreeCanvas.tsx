@@ -1070,122 +1070,158 @@ function drawIntroEntities(
     });
   }
 
-  // F. Stage 5B: Blazing Magic Star Thrown by Santa arcing down to the snowy ground (0, -9.5, 0)!
+  // F. Stage 5B: Prismatic MULTICOLOR Magic Star Thrown by Santa arcing down to (0, -9.5, 0)!
   if (frame.thrownStarProgress > 0.002 && frame.thrownStarProgress < 0.999) {
     const sp = frame.thrownStarProgress;
     const head = evaluateThrownStarPosition(sp);
     const pHead = project(head.x, head.y, head.z);
 
-    // 1. Curved luminous golden comet ribbon trailing gracefully behind the falling star
-    const trailSteps = 18;
-    const trailPts: { x: number; y: number }[] = [];
-    for (let k = 0; k < trailSteps; k++) {
-      const tp = Math.max(0, sp - k * 0.018);
-      const pos3 = evaluateThrownStarPosition(tp);
-      const pr = project(pos3.x, pos3.y, pos3.z);
-      if (pr.visible) {
-        trailPts.push({ x: pr.x, y: pr.y });
-      }
-    }
-    if (trailPts.length >= 2) {
+    // 1. Intertwined Prismatic Multicolor Comet Ribbons (Gold, Ruby, Emerald, Ice-Sapphire)
+    const trailSteps = 20;
+    const ribbonSpecs = [
+      { color: '#fbbf24', width: 5.8, alpha: 0.45, phase: 0, amp: 0.16 },
+      { color: '#fb7185', width: 3.4, alpha: 0.56, phase: 1.57, amp: 0.24 },
+      { color: '#34d399', width: 3.2, alpha: 0.54, phase: 3.14, amp: 0.24 },
+      { color: '#7dd3fc', width: 3.0, alpha: 0.54, phase: 4.71, amp: 0.24 },
+      { color: '#ffffff', width: 1.5, alpha: 0.92, phase: 0, amp: 0 },
+    ];
+    const centerTrailPts: { x: number; y: number }[] = [];
+
+    for (let r = 0; r < ribbonSpecs.length; r++) {
+      const spec = ribbonSpecs[r];
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(trailPts[0].x, trailPts[0].y);
-      for (let k = 1; k < trailPts.length; k++) {
-        ctx.lineTo(trailPts[k].x, trailPts[k].y);
-      }
-      ctx.globalAlpha = 0.32;
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 7.5;
-      ctx.stroke();
-
-      ctx.globalAlpha = 0.62;
-      ctx.strokeStyle = '#fde68a';
-      ctx.lineWidth = 3.2;
-      ctx.stroke();
-
-      ctx.globalAlpha = 0.92;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-
-      // Sparkling trailing stardust motes shedding along the star's wake
-      for (let k = 1; k < trailPts.length; k++) {
-        const frac = 1 - k / trailPts.length;
-        const jx = Math.sin(time * 14 + k * 2.1) * 10 * (1 - frac);
-        const jy = Math.cos(time * 12 + k * 1.7) * 10 * (1 - frac);
-        const mSz = Math.max(3, 18 * frac);
-        ctx.globalAlpha = 0.78 * frac;
-        ctx.drawImage(
-          k % 3 === 0 ? sprites.white : sprites.gold,
-          trailPts[k].x + jx - mSz / 2,
-          trailPts[k].y + jy - mSz / 2,
-          mSz,
-          mSz
+      let started = false;
+      for (let k = 0; k < trailSteps; k++) {
+        const tp = Math.max(0, sp - k * 0.017);
+        const pos3 = evaluateThrownStarPosition(tp);
+        const swirl = k * 0.55 - time * 10 + spec.phase;
+        const spread = spec.amp * Math.min(1, k / 5);
+        const pr = project(
+          pos3.x + Math.cos(swirl) * spread,
+          pos3.y + Math.sin(swirl) * spread,
+          pos3.z + Math.sin(swirl * 0.8) * spread
         );
+        if (!pr.visible) continue;
+        if (r === 0) centerTrailPts.push({ x: pr.x, y: pr.y });
+        if (!started) {
+          ctx.moveTo(pr.x, pr.y);
+          started = true;
+        } else {
+          ctx.lineTo(pr.x, pr.y);
+        }
+      }
+      if (started) {
+        ctx.globalAlpha = spec.alpha;
+        ctx.strokeStyle = spec.color;
+        ctx.lineWidth = spec.width;
+        ctx.stroke();
       }
     }
 
-    // 2. Radiant Falling Magic Star Head (nova aura + crisp diamond star + spinning flare!)
+    // Sparkling multicolor stardust motes shedding along the star's wake
+    const wakeSprites = [sprites.gold, sprites.ruby, sprites.emerald, sprites.ice, sprites.white];
+    for (let k = 1; k < centerTrailPts.length; k++) {
+      const frac = 1 - k / centerTrailPts.length;
+      const jx = Math.sin(time * 16 + k * 2.3) * 14 * (1 - frac);
+      const jy = Math.cos(time * 14 + k * 1.9) * 14 * (1 - frac);
+      const mSz = Math.max(4, 22 * frac);
+      ctx.globalAlpha = 0.86 * frac;
+      ctx.drawImage(
+        wakeSprites[k % wakeSprites.length],
+        centerTrailPts[k].x + jx - mSz / 2,
+        centerTrailPts[k].y + jy - mSz / 2,
+        mSz,
+        mSz
+      );
+    }
+
+    // 2. Radiant Multicolor Falling Magic Star Head (prismatic halo satellites + white-gold diamond star!)
     if (pHead.visible) {
-      const pulse = 1 + 0.16 * Math.sin(time * 18);
+      const pulse = 1 + 0.18 * Math.sin(time * 20);
       if (sprites.nova) {
-        const nSz = Math.min(260, pHead.scale * 3.8 * pulse);
-        ctx.globalAlpha = 0.88 * pHead.depthAlpha;
+        const nSz = Math.min(280, pHead.scale * 4.2 * pulse);
+        ctx.globalAlpha = 0.9 * pHead.depthAlpha;
         ctx.drawImage(sprites.nova, pHead.x - nSz / 2, pHead.y - nSz / 2, nSz, nSz);
       }
-      const cSz = Math.min(120, pHead.scale * 1.45 * pulse);
+      // 4 orbiting prismatic star-petals (ruby, emerald, ice, gold) spinning around the core
+      const petalSprites = [sprites.ruby, sprites.emerald, sprites.ice, sprites.gold];
+      for (let s = 0; s < 4; s++) {
+        const a = time * 9 + s * (TAU / 4);
+        const rad = Math.min(34, pHead.scale * 0.42);
+        const px = pHead.x + Math.cos(a) * rad;
+        const py = pHead.y + Math.sin(a) * rad;
+        const pSz = Math.min(82, pHead.scale * 1.15 * pulse);
+        ctx.globalAlpha = 0.85 * pHead.depthAlpha;
+        ctx.drawImage(petalSprites[s], px - pSz / 2, py - pSz / 2, pSz, pSz);
+      }
+      const cSz = Math.min(125, pHead.scale * 1.55 * pulse);
       ctx.globalAlpha = pHead.depthAlpha;
       ctx.drawImage(sprites.white, pHead.x - cSz / 2, pHead.y - cSz / 2, cSz, cSz);
       if (sprites.diamond) {
-        const dSz = Math.min(180, pHead.scale * 2.6 * pulse);
+        const dSz = Math.min(195, pHead.scale * 2.85 * pulse);
         ctx.globalAlpha = pHead.depthAlpha;
         ctx.drawImage(sprites.diamond, pHead.x - dSz / 2, pHead.y - dSz / 2, dSz, dSz);
       }
     }
   }
 
-  // G. Stage 6A: Golden Ground-Impact Shockwave Ring at y = -9.5 spawning the 3D Gift Boxes!
+  // G. Stage 6A: SPECTACULAR MULTICOLOR STARBURST PUFF EXPLOSION at (0, -9.5, 0) -> 3D Gifts POP!
   if (frame.groundImpactProgress > 0.002 && frame.groundImpactProgress < 0.998) {
     const gp = frame.groundImpactProgress;
-    const ringEase = 1 - Math.pow(1 - gp, 2.5);
-    const fade = Math.sin(Math.min(1, gp) * Math.PI);
-    const rMain = 0.6 + ringEase * 10.8;
-    const rInner = 0.3 + ringEase * 6.4;
+    const burstEase = 1 - Math.pow(1 - gp, 2.7);
+    const fade = Math.pow(1 - gp, 1.15);
     const baseY = ENTITY_STATIONS.groundImpact.y;
 
-    // Expanding horizontal ring of golden & emerald magic sparks right along the snowy ground
-    const ringPts = 42;
+    // 1. 104 3D Multicolor Fireworks Starburst Motes exploding in a lush glowing dome (gravity arc!)
+    for (let i = 0; i < entities.impactBurst.length; i++) {
+      const m = entities.impactBurst[i];
+      const travel = burstEase * 1.15;
+      const wx = m.vx * travel;
+      const wy = baseY + Math.max(0.05, m.vy * travel - 3.6 * gp * gp);
+      const wz = m.vz * travel;
+      const proj = project(wx, wy, wz);
+      if (!proj.visible) continue;
+      const tw = 0.72 + 0.28 * Math.sin(time * 16 + m.phase);
+      const sz = Math.max(3, Math.min(62, proj.scale * m.size * (1.35 - 0.55 * gp) * tw));
+      ctx.globalAlpha = Math.min(1, fade * 0.96 * proj.depthAlpha);
+      ctx.drawImage(pickSprite(m.color), proj.x - sz / 2, proj.y - sz / 2, sz, sz);
+      if (m.accent && sprites.diamond && gp < 0.75) {
+        const dSz = Math.min(92, sz * 1.9);
+        ctx.globalAlpha = fade * 0.85 * proj.depthAlpha;
+        ctx.drawImage(sprites.diamond, proj.x - dSz / 2, proj.y - dSz / 2, dSz, dSz);
+      }
+    }
+
+    // 2. Twin Expanding Multicolor Shockwave Rings along the snowy floor where gifts POP out!
+    const rMain = 0.7 + burstEase * 12.2;
+    const rInner = 0.35 + burstEase * 7.4;
+    const ringColors: IntroParticleColor[] = ['gold', 'ruby', 'emerald', 'ice', 'white'];
+    const ringPts = 46;
     for (let i = 0; i < ringPts; i++) {
-      const ang = (i / ringPts) * TAU + gp * 0.9;
-      const pOuter = project(Math.cos(ang) * rMain, baseY + 0.15, Math.sin(ang) * rMain);
+      const ang = (i / ringPts) * TAU + gp * 1.1;
+      const pOuter = project(Math.cos(ang) * rMain, baseY + 0.16, Math.sin(ang) * rMain);
       if (pOuter.visible) {
-        const sz = Math.max(3, Math.min(48, pOuter.scale * 0.42 * (1.2 - 0.5 * gp)));
-        ctx.globalAlpha = fade * 0.9 * pOuter.depthAlpha;
-        ctx.drawImage(i % 4 === 0 ? sprites.white : sprites.gold, pOuter.x - sz / 2, pOuter.y - sz / 2, sz, sz);
+        const sz = Math.max(3.5, Math.min(54, pOuter.scale * 0.48 * (1.25 - 0.5 * gp)));
+        ctx.globalAlpha = fade * 0.95 * pOuter.depthAlpha;
+        ctx.drawImage(pickSprite(ringColors[i % ringColors.length]), pOuter.x - sz / 2, pOuter.y - sz / 2, sz, sz);
       }
       if (i % 2 === 0) {
-        const lift = Math.sin(gp * Math.PI) * (0.8 + (i % 5) * 0.48);
+        const lift = Math.sin(gp * Math.PI) * (0.9 + (i % 5) * 0.55);
         const pIn = project(Math.cos(ang) * rInner, baseY + lift, Math.sin(ang) * rInner);
         if (pIn.visible) {
-          const sz2 = Math.max(2.5, Math.min(36, pIn.scale * 0.28));
-          ctx.globalAlpha = fade * 0.78 * pIn.depthAlpha;
-          ctx.drawImage(
-            i % 6 === 0 ? sprites.emerald : i % 4 === 0 ? sprites.ruby : sprites.gold,
-            pIn.x - sz2 / 2,
-            pIn.y - sz2 / 2,
-            sz2,
-            sz2
-          );
+          const sz2 = Math.max(3, Math.min(40, pIn.scale * 0.34));
+          ctx.globalAlpha = fade * 0.85 * pIn.depthAlpha;
+          ctx.drawImage(pickSprite(ringColors[(i + 2) % ringColors.length]), pIn.x - sz2 / 2, pIn.y - sz2 / 2, sz2, sz2);
         }
       }
     }
 
-    // Center ground flash bloom at impact origin
-    const pImpact = project(0, baseY, 0);
+    // 3. Radiant Central "PUFF!" Prismatic Ground Flash right as the 3D gifts materialize
+    const pImpact = project(0, baseY + 0.3, 0);
     if (pImpact.visible && sprites.nova) {
-      const fSz = Math.min(340, pImpact.scale * (2.6 + 3.2 * ringEase));
-      ctx.globalAlpha = Math.pow(1 - gp, 1.8) * 0.92 * pImpact.depthAlpha;
+      const fSz = Math.min(460, pImpact.scale * (3.2 + 4.4 * burstEase));
+      ctx.globalAlpha = Math.pow(1 - gp, 1.55) * 0.98 * pImpact.depthAlpha;
       ctx.drawImage(sprites.nova, pImpact.x - fSz / 2, pImpact.y - fSz / 2, fSz, fSz);
     }
   }
@@ -1914,33 +1950,33 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         const tIntro = introElapsedRef.current;
         introFrame = evaluateCinematicIntro(tIntro);
 
-        // Synchronized 8-Stage Fairy-Tale Web Audio Cues (34.5s film)
+        // Synchronized 8-Stage High-Energy Fairy-Tale Web Audio Cues (27.9s film)
         const cues = introAudioCuesRef.current;
-        if (tIntro >= 2.2 && !cues.sparkBloom) {
+        if (tIntro >= 2.1 && !cues.sparkBloom) {
           cues.sparkBloom = true;
           chimeAudio.playSparkBloomPad();
         }
-        if (tIntro >= 5.35 && !cues.reindeer) {
+        if (tIntro >= 5.1 && !cues.reindeer) {
           cues.reindeer = true;
           chimeAudio.playChristmasEntitiesCelesta('reindeer');
         }
-        if (tIntro >= 11.35 && !cues.bells) {
+        if (tIntro >= 11.15 && !cues.bells) {
           cues.bells = true;
           chimeAudio.playChristmasEntitiesCelesta('bells');
         }
-        if (tIntro >= 15.4 && !cues.sleigh) {
+        if (tIntro >= 15.25 && !cues.sleigh) {
           cues.sleigh = true;
           chimeAudio.playSantaSleighJingle();
         }
-        if (tIntro >= 19.2 && !cues.starThrow) {
+        if (tIntro >= 18.9 && !cues.starThrow) {
           cues.starThrow = true;
           chimeAudio.playMagicStarThrow();
         }
-        if (tIntro >= 21.8 && !cues.groundImpact) {
+        if (tIntro >= 20.6 && !cues.groundImpact) {
           cues.groundImpact = true;
           chimeAudio.playGroundImpactBloom();
         }
-        if (tIntro >= 24.2 && !cues.morph) {
+        if (tIntro >= 22.05 && !cues.morph) {
           cues.morph = true;
           chimeAudio.playMetamorphosisCrescendo();
         }
@@ -3775,6 +3811,31 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
           ctx.moveTo(x0, sy);
           ctx.lineTo(x1, sy);
           ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Organic Cinema Anamorphic Film Light-Leak Sweep (Stag -> Bells Barrel-Roll Match-Cut!)
+      if (introFrame.filmLightLeak > 0.01) {
+        const lk = introFrame.filmLightLeak;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const diagGrad = ctx.createLinearGradient(0, h * 0.15, w, h * 0.85);
+        diagGrad.addColorStop(0, `rgba(251, 146, 60, ${(lk * 0.28).toFixed(3)})`);
+        diagGrad.addColorStop(0.32, `rgba(254, 240, 138, ${(lk * 0.52).toFixed(3)})`);
+        diagGrad.addColorStop(0.55, `rgba(244, 63, 94, ${(lk * 0.22).toFixed(3)})`);
+        diagGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        ctx.fillStyle = diagGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Diagonal golden optical bokeh flare sweeping across the lens corner
+        const novaSpr = supernovaSpriteRef.current;
+        if (novaSpr) {
+          const fx = w * (0.22 + 0.58 * lk);
+          const fy = h * (0.35 + 0.18 * Math.sin(lk * Math.PI));
+          const sz = Math.max(w, h) * (0.52 + 0.35 * lk);
+          ctx.globalAlpha = lk * 0.72;
+          ctx.drawImage(novaSpr, fx - sz / 2, fy - sz / 2, sz, sz);
         }
         ctx.restore();
       }
