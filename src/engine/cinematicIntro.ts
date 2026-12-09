@@ -4,6 +4,12 @@ import { ENTITY_STATIONS } from './introEntities';
 export type SubtitleAnimationStyle = 'mist-focus' | 'gold-sweep' | 'poetic-rise';
 export type SubtitlePosition = 'center' | 'lower' | 'top';
 
+export type ParticleMorphChain =
+  | 'none'
+  | 'snowflake-to-stag'
+  | 'stag-to-bells'
+  | 'bells-to-sleigh';
+
 export interface CinematicSubtitleState {
   id: number;
   zh: string;
@@ -23,15 +29,12 @@ export interface CinematicIntroFrame {
   camX: number;
   camY: number;
   camD: number;
-  /** Direct world camera yaw during Stages 1-7 */
+  /** Direct world camera yaw during intro stages */
   cameraYaw: number;
-  /** 0 during Stages 1-7, smoothly eases 0 -> 1 via easeInOutQuart in Stage 8 for exact C1 handoff */
+  /** 0 during intro stages, eases 0 -> 1 via easeInOutQuart in final pull-back for exact C1 handoff */
   liveYawBlend: number;
-  /** Camera pitch tilt in radians (0 at rest) */
   pitch: number;
-  /** Cinema gimbal / Dutch-angle / Barrel-Roll / FPV banking roll in radians (0 at rest) */
   roll: number;
-  /** Focal zoom multiplier (<1 wide-angle, >1 telephoto / Dolly-Zoom; 1 at rest) */
   zoom: number;
 
   /** Background blackout intensity: 1.0 = total pitch-black void (#000), 0.0 = full starry night */
@@ -40,13 +43,16 @@ export interface CinematicIntroFrame {
   sparkFocus: number;
   shockwaveProgress: number;
 
-  /** Dynamic cinema transition VFX cues */
+  /** Dynamic camera-motion VFX cues */
   whipStreak: number;
   fpvWarp: number;
-  /** Warm organic anamorphic film light-leak sweep during Stag -> Bells Barrel-Roll Match-Cut (0..1) */
   filmLightLeak: number;
 
-  /** Separated 3D Christmas entity station states */
+  /** Active 1-to-1 particle disintegration & reassembly stream between consecutive sculptures */
+  morphChain: ParticleMorphChain;
+  morphChainProgress: number;
+
+  /** Individual 3D Christmas entity station states (strictly one active hero at a time -> ZERO clutter!) */
   snowflakeAlpha: number;
   snowflakeReveal: number;
   reindeerAlpha: number;
@@ -59,12 +65,11 @@ export interface CinematicIntroFrame {
   sleighAlpha: number;
   sleighReveal: number;
   sleighFlyProgress: number;
+
   /** Multicolor Magic Star thrown by Santa down to the snowy ground (0..1) */
   thrownStarProgress: number;
   /** Multicolor starburst puff explosion at (0, -9.5, 0) spawning 3D gifts (0..1) */
   groundImpactProgress: number;
-  /** Metamorphosis (万象归树): 0 = at stations, 1 = landed on real Christmas tree cone */
-  entityMorphProgress: number;
 
   /** Real Christmas tree progressive reveal controls */
   treeReveal: number;
@@ -85,7 +90,7 @@ export interface CinematicIntroFrame {
   isComplete: boolean;
 }
 
-export const CINEMATIC_INTRO_DURATION = 27.9;
+export const CINEMATIC_INTRO_DURATION = 24.8;
 export const SKIP_BLEND_DURATION = 0.65;
 
 export function clamp01(v: number): number {
@@ -114,7 +119,7 @@ export function easeInOutQuart(t: number): number {
 
 function speedRamp(t: number): number {
   const x = clamp01(t);
-  return x + 0.145 * Math.sin(x * Math.PI * 2);
+  return x + 0.14 * Math.sin(x * Math.PI * 2);
 }
 
 /** Shortest signed angular difference from a to b in [-PI, PI] */
@@ -127,7 +132,6 @@ export function shortestAngleDiff(from: number, to: number): number {
 
 /**
  * Exact 3D world position of the Multicolor Magic Star thrown by Santa Claus at p in [0, 1].
- * Launches directly from Santa's raised hand on the sleigh and arcs cleanly down to (0, -9.5, 0).
  */
 export function evaluateThrownStarPosition(p: number): { x: number; y: number; z: number } {
   const u = clamp01(p);
@@ -204,6 +208,8 @@ export function getRestingIntroFrame(): CinematicIntroFrame {
     whipStreak: 0,
     fpvWarp: 0,
     filmLightLeak: 0,
+    morphChain: 'none',
+    morphChainProgress: 0,
     snowflakeAlpha: 0,
     snowflakeReveal: 0,
     reindeerAlpha: 0,
@@ -218,7 +224,6 @@ export function getRestingIntroFrame(): CinematicIntroFrame {
     sleighFlyProgress: 1,
     thrownStarProgress: 0,
     groundImpactProgress: 0,
-    entityMorphProgress: 1,
     treeReveal: 1,
     garlandProgress: 1,
     giftsAlpha: 1,
@@ -258,6 +263,8 @@ export function getWaitingIntroFrame(timeSec: number): CinematicIntroFrame {
     whipStreak: 0,
     fpvWarp: 0,
     filmLightLeak: 0,
+    morphChain: 'none',
+    morphChainProgress: 0,
     snowflakeAlpha: 0,
     snowflakeReveal: 0,
     reindeerAlpha: 0,
@@ -272,7 +279,6 @@ export function getWaitingIntroFrame(timeSec: number): CinematicIntroFrame {
     sleighFlyProgress: 0,
     thrownStarProgress: 0,
     groundImpactProgress: 0,
-    entityMorphProgress: 0,
     treeReveal: 0,
     garlandProgress: 0,
     giftsAlpha: 0,
@@ -292,18 +298,19 @@ export function getWaitingIntroFrame(timeSec: number): CinematicIntroFrame {
 }
 
 /**
- * Deterministic 8-Stage High-Energy Fairy-Tale Cinema Film (27.9s total):
- * - Stage 1  (0.0  -> 3.8s): Total Void -> Rack-Focus Spark -> Giant 3D Crystal Snowflake Portal
- * - Stage 2  (3.8  -> 5.5s): FPV Fly-Through right through Snowflake Portal + Whip-Pan Left
- * - Stage 3  (5.5  -> 10.6s): Centered Low-Angle Hero Tracking + Speed-Ramp + 3D Orbit on Realistic Celestial Stag
- * - Stage 3T (10.6 -> 11.75s): FILM TRANSITION — Antler Push-Through Match-Cut + Barrel-Roll Corkscrew + Anamorphic Light-Leak!
- * - Stage 4  (11.75-> 15.1s): Wide-Angle Close-Up + Parallax Orbital Push-In on Twin Bells & Mini-Gifts
- * - Stage 5A (15.1 -> 18.9s): High-Sky Hero Tracking on Realistic 3D Santa Claus & Starlight Sleigh
- * - Stage 5B (18.9 -> 20.6s): Santa throws Multicolor Magic Star -> Fast FPV Chase Dive to Snowy Ground
- * - Stage 6A (20.6 -> 22.05s): Multicolor Starburst PUFF Explosion -> 3D Gifts POP! -> Glowing Trunk Base Reveal
- * - Stage 6B (22.05-> 23.75s): Fast Energetic Spiral Climb up Trunk & Boughs + Hitchcock Dolly-Zoom
- * - Stage 7  (23.75-> 25.25s): Snappy Push-In to Treetop Apex -> 3D Volumetric Star Ignition
- * - Stage 8  (25.25-> 27.9s): Crisp Grand Crane Pull-Back -> Exact C1 Seamless Handoff onto Live Tree
+ * Deterministic Continuous Particle-Metamorphosis Fairy-Tale Cinema Film (24.8s total):
+ * - 0.0  -> 3.4s : Total Void -> Rack-Focus Spark -> Giant 3D Crystal Snowflake Portal
+ * - 3.4  -> 4.8s : FPV Fly-Through Portal -> Snowflake DISINTEGRATES & flows with camera -> ASSEMBLES into 3D Stag!
+ * - 4.8  -> 7.8s : Centered Low-Angle + Speed-Ramp + 3D Orbit on Realistic Celestial Stag (crisp 3.0s!)
+ * - 7.8  -> 9.3s : Stag DISINTEGRATES into a swirling river of stardust flowing with camera -> ASSEMBLES into Twin Bells!
+ * - 9.3  -> 11.9s: Wide-Angle Close-Up + Parallax Orbital Push-In on Twin 3D Bells, Ruby Bow & Mini-Gifts
+ * - 11.9 -> 13.4s: Bells DISINTEGRATE into a rising ruby-gold river flowing up with camera -> ASSEMBLE into Santa & Sleigh!
+ * - 13.4 -> 16.4s: High-Sky Hero Tracking on Realistic 3D Santa Claus & Vintage Starlight Sleigh
+ * - 16.4 -> 18.0s: Santa throws Multicolor Magic Star -> Fast FPV Comet Chase Dive to Snowy Ground
+ * - 18.0 -> 19.35s: Multicolor Starburst PUFF Explosion -> 3D Gifts POP! -> Glowing Trunk Base Reveal
+ * - 19.35-> 21.0s: Fast Energetic Spiral Climb up Trunk & Boughs + Hitchcock Dolly-Zoom
+ * - 21.0 -> 22.35s: Snappy Push-In to Treetop Apex -> 3D Volumetric Star Ignition
+ * - 22.35-> 24.8s: Crisp Grand Crane Pull-Back -> Exact C1 Seamless Handoff onto Live Tree
  */
 export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame {
   if (elapsedSec >= CINEMATIC_INTRO_DURATION) {
@@ -312,19 +319,17 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
 
   const t = Math.max(0, elapsedSec);
 
-  // Smooth 2.39:1 black cinema letterbox bars
-  const letterboxIn = easeOutQuart(clamp01(t / 0.85));
-  const letterboxOut = 1 - easeInOutCubic(clamp01((t - 26.1) / 1.4));
+  const letterboxIn = easeOutQuart(clamp01(t / 0.8));
+  const letterboxOut = 1 - easeInOutCubic(clamp01((t - 23.1) / 1.35));
   const letterboxRatio = letterboxIn * letterboxOut;
 
-  // Bilingual Chinese + Italian fairy-tale subtitles
   const subtitle =
     evalSubtitleWindow(
       t,
-      0.42,
-      3.55,
-      0.65,
-      0.5,
+      0.4,
+      3.25,
+      0.6,
+      0.48,
       1,
       '在一切尚未被点亮之前',
       'Prima che la notte si accendesse',
@@ -333,9 +338,9 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
     ) ??
     evalSubtitleWindow(
       t,
-      5.85,
-      10.35,
-      0.7,
+      4.95,
+      11.65,
+      0.65,
       0.55,
       2,
       '万千星尘，为你织就今夜的童话',
@@ -345,10 +350,10 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
     ) ??
     evalSubtitleWindow(
       t,
-      15.45,
-      20.15,
-      0.7,
-      0.55,
+      13.45,
+      17.65,
+      0.65,
+      0.5,
       3,
       '圣诞老人划过夜空，为你抛下愿望之星',
       'Babbo Natale solca il cielo e lascia cadere la tua stella',
@@ -357,10 +362,10 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
     ) ??
     evalSubtitleWindow(
       t,
-      21.15,
-      24.95,
-      0.55,
+      18.55,
+      22.15,
       0.5,
+      0.48,
       4,
       '所有奇迹汇成这棵树，而你是唯一的星光',
       'Ogni meraviglia vive in questo albero — e tu ne sei la luce',
@@ -369,10 +374,10 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
     ) ??
     evalSubtitleWindow(
       t,
-      25.55,
-      27.45,
-      0.45,
-      0.55,
+      22.65,
+      24.45,
+      0.4,
+      0.5,
       5,
       '圣诞快乐，我的女孩',
       'Buon Natale, amore mio',
@@ -382,27 +387,26 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
 
   // Optical bloom accents on void shockwave & multicolor ground puff explosion
   let transitionGlow = 0;
-  if (t > 2.05 && t < 2.95) {
-    transitionGlow = Math.sin(clamp01((t - 2.05) / 0.9) * Math.PI) * 0.42;
-  } else if (t > 20.42 && t < 21.35) {
-    // Bright magical PUFF flash at the exact instant the multicolor star detonates!
-    const u = clamp01((t - 20.42) / 0.93);
+  if (t > 1.85 && t < 2.7) {
+    transitionGlow = Math.sin(clamp01((t - 1.85) / 0.85) * Math.PI) * 0.4;
+  } else if (t > 17.85 && t < 18.75) {
+    const u = clamp01((t - 17.85) / 0.9);
     transitionGlow = u < 0.25 ? (u / 0.25) * 0.85 : Math.pow(1 - (u - 0.25) / 0.75, 1.8) * 0.85;
   }
 
   // =========================================================================
-  // STAGE 1 (0.0s -> 3.8s): Total Void -> Rack-Focus Spark -> Snowflake Portal Reveal
+  // 1. TOTAL VOID -> RACK-FOCUS SPARK -> GIANT CRYSTAL SNOWFLAKE PORTAL (0.0 -> 3.4s)
   // =========================================================================
-  if (t < 3.8) {
-    const p = t / 3.8;
+  if (t < 3.4) {
+    const p = t / 3.4;
     const e = easeInOutCubic(p);
 
-    const sparkFocus = easeInOutCubic(clamp01(t / 2.0));
-    const shockwaveProgress = clamp01((t - 2.1) / 1.7);
-    const sparkAlpha = 1 - easeInOutCubic(clamp01((t - 3.2) / 0.58));
-    const voidBlackout = lerp(1.0, 0.52, easeInOutCubic(clamp01((t - 2.1) / 1.7)));
-    const snowflakeReveal = easeOutQuart(clamp01((t - 2.35) / 1.35));
-    const snowflakeAlpha = easeOutQuart(clamp01((t - 2.35) / 0.65));
+    const sparkFocus = easeInOutCubic(clamp01(t / 1.8));
+    const shockwaveProgress = clamp01((t - 1.9) / 1.5);
+    const sparkAlpha = 1 - easeInOutCubic(clamp01((t - 2.85) / 0.52));
+    const voidBlackout = lerp(1.0, 0.5, easeInOutCubic(clamp01((t - 1.9) / 1.5)));
+    const snowflakeReveal = easeOutQuart(clamp01((t - 2.1) / 1.2));
+    const snowflakeAlpha = easeOutQuart(clamp01((t - 2.1) / 0.6));
 
     return {
       targetX: ENTITY_STATIONS.spark.x,
@@ -423,6 +427,8 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       whipStreak: 0,
       fpvWarp: 0,
       filmLightLeak: 0,
+      morphChain: 'none',
+      morphChainProgress: 0,
       snowflakeAlpha,
       snowflakeReveal,
       reindeerAlpha: 0,
@@ -437,7 +443,6 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       sleighFlyProgress: 0,
       thrownStarProgress: 0,
       groundImpactProgress: 0,
-      entityMorphProgress: 0,
       treeReveal: 0,
       garlandProgress: 0,
       giftsAlpha: 0,
@@ -445,8 +450,8 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       starReveal: 0,
       greetingAlpha: 0,
       uiAlpha: 0,
-      snowIntensity: lerp(0, 0.32, easeOutQuart(clamp01((t - 2.35) / 1.45))),
-      bokehIntensity: lerp(0, 0.28, easeOutQuart(clamp01((t - 2.45) / 1.35))),
+      snowIntensity: lerp(0, 0.34, easeOutQuart(clamp01((t - 2.1) / 1.3))),
+      bokehIntensity: lerp(0, 0.28, easeOutQuart(clamp01((t - 2.2) / 1.2))),
       vignetteStrength: lerp(0.86, 0.68, e),
       letterboxRatio,
       actIndex: 1,
@@ -457,47 +462,48 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
   }
 
   // =========================================================================
-  // STAGE 2 (3.8s -> 5.5s): FPV Fly-Through Giant Snowflake Portal + Whip-Pan Left to Stag
+  // 2. MORPH TRANSITION 1 (3.4s -> 4.8s):
+  //    FPV Fly-Through Snowflake -> Snowflake DISINTEGRATES & flows with camera -> ASSEMBLES into Stag!
   // =========================================================================
-  if (t < 5.5) {
-    const p = (t - 3.8) / 1.7;
+  if (t < 4.8) {
+    const p = (t - 3.4) / 1.4;
     const e = easeInOutCubic(p);
-    const whipP = clamp01((t - 4.78) / 0.72);
-    const whipE = easeInOutCubic(whipP);
-    const whipStreak = -Math.sin(whipP * Math.PI) * 0.92;
-    const fpvWarp = Math.sin(p * Math.PI) * 0.95;
 
-    const initLeap = lerp(0.0, 0.1, whipE);
-    const initDeerX = lerp(ENTITY_STATIONS.reindeerStart.x, ENTITY_STATIONS.reindeerEnd.x, initLeap);
-    const initDeerY =
-      lerp(ENTITY_STATIONS.reindeerStart.y, ENTITY_STATIONS.reindeerEnd.y, initLeap) +
-      Math.sin(initLeap * Math.PI) * 1.1;
-    const initDeerZ = lerp(ENTITY_STATIONS.reindeerStart.z, ENTITY_STATIONS.reindeerEnd.z, initLeap);
+    const stagX = ENTITY_STATIONS.reindeerStart.x - 0.15;
+    const stagY = ENTITY_STATIONS.reindeerStart.y + 0.95;
+    const stagZ = ENTITY_STATIONS.reindeerStart.z;
+
+    // Camera glides along the exact river path from the Snowflake Portal straight onto the assembling Stag!
+    const targetX = lerp(ENTITY_STATIONS.snowflakePortal.x, stagX, e);
+    const targetY = lerp(ENTITY_STATIONS.snowflakePortal.y, stagY, e) + Math.sin(p * Math.PI) * 0.9;
+    const targetZ = lerp(42.5, stagZ, e);
 
     return {
-      targetX: lerp(0, initDeerX - 0.15, whipE),
-      targetY: lerp(0, initDeerY + 0.95, whipE),
-      targetZ: lerp(42.5, initDeerZ, e),
+      targetX,
+      targetY,
+      targetZ,
       camX: 0,
       camY: 0,
-      camD: lerp(14.5, 13.0, e),
-      cameraYaw: lerp(0, -0.48, whipE),
+      camD: lerp(14.5, 12.6, e),
+      cameraYaw: lerp(0, -0.42, e),
       liveYawBlend: 0,
-      pitch: lerp(0, 0.2, whipE),
-      roll: lerp(0, -0.18, Math.sin(p * Math.PI * 0.85)),
-      zoom: lerp(1.0, 0.82, e),
-      voidBlackout: lerp(0.52, 0.36, e),
+      pitch: lerp(0, 0.18, e),
+      roll: lerp(0, -0.1, Math.sin(p * Math.PI)),
+      zoom: lerp(1.0, 0.86, e),
+      voidBlackout: lerp(0.5, 0.32, e),
       sparkAlpha: 0,
       sparkFocus: 1,
       shockwaveProgress: 0,
-      whipStreak,
-      fpvWarp,
+      whipStreak: 0,
+      fpvWarp: Math.sin(p * Math.PI) * 0.72,
       filmLightLeak: 0,
-      snowflakeAlpha: lerp(1.0, 0.55, whipE),
+      morphChain: 'snowflake-to-stag',
+      morphChainProgress: p,
+      snowflakeAlpha: 0,
       snowflakeReveal: 1,
-      reindeerAlpha: easeOutQuart(clamp01((t - 4.6) / 0.55)),
-      reindeerReveal: easeOutQuart(clamp01((t - 4.6) / 0.9)),
-      reindeerLeap: initLeap,
+      reindeerAlpha: 0,
+      reindeerReveal: 1,
+      reindeerLeap: 0,
       bellsAlpha: 0,
       bellsReveal: 0,
       ornamentsAlpha: 0,
@@ -507,7 +513,6 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       sleighFlyProgress: 0,
       thrownStarProgress: 0,
       groundImpactProgress: 0,
-      entityMorphProgress: 0,
       treeReveal: 0,
       garlandProgress: 0,
       giftsAlpha: 0,
@@ -515,9 +520,9 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       starReveal: 0,
       greetingAlpha: 0,
       uiAlpha: 0,
-      snowIntensity: lerp(0.32, 0.62, e),
-      bokehIntensity: lerp(0.28, 0.52, e),
-      vignetteStrength: 0.64,
+      snowIntensity: lerp(0.34, 0.65, e),
+      bokehIntensity: lerp(0.28, 0.45, e),
+      vignetteStrength: 0.62,
       letterboxRatio,
       actIndex: 2,
       transitionGlow,
@@ -527,45 +532,43 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
   }
 
   // =========================================================================
-  // STAGE 3 (5.5s -> 10.6s): CENTERED Low-Angle Hero Tracking + Speed-Ramp + 3D Orbit on Realistic Stag
+  // 3. REALISTIC 3D CELESTIAL STAG HERO SHOT (4.8s -> 7.8s, CRISP 3.0s!)
+  //    Centered Low-Angle + Speed-Ramp + Graceful 3D Orbit
   // =========================================================================
-  if (t < 10.6) {
-    const p = (t - 5.5) / 5.1;
+  if (t < 7.8) {
+    const p = (t - 4.8) / 3.0;
     const sr = speedRamp(p);
     const e = easeInOutCubic(p);
 
-    const roll =
-      p < 0.55
-        ? lerp(-0.13, -0.04, easeInOutCubic(p / 0.55))
-        : lerp(-0.04, 0.09, easeInOutCubic((p - 0.55) / 0.45));
-
-    const leap = lerp(0.1, 1.0, sr);
-    const deerWorldX = lerp(ENTITY_STATIONS.reindeerStart.x, ENTITY_STATIONS.reindeerEnd.x, leap);
-    const deerWorldY =
+    const leap = sr;
+    const deerX = lerp(ENTITY_STATIONS.reindeerStart.x, ENTITY_STATIONS.reindeerEnd.x, leap);
+    const deerY =
       lerp(ENTITY_STATIONS.reindeerStart.y, ENTITY_STATIONS.reindeerEnd.y, leap) +
       Math.sin(leap * Math.PI) * 1.1;
-    const deerWorldZ = lerp(ENTITY_STATIONS.reindeerStart.z, ENTITY_STATIONS.reindeerEnd.z, leap);
+    const deerZ = lerp(ENTITY_STATIONS.reindeerStart.z, ENTITY_STATIONS.reindeerEnd.z, leap);
 
     return {
-      targetX: deerWorldX - 0.15,
-      targetY: deerWorldY + 0.95,
-      targetZ: deerWorldZ,
+      targetX: deerX - 0.15,
+      targetY: deerY + 0.95,
+      targetZ: deerZ,
       camX: 0,
       camY: 0,
-      camD: lerp(13.0, 10.6, Math.sin(p * Math.PI)),
-      cameraYaw: lerp(-0.48, 0.44, sr),
+      camD: lerp(12.6, 10.6, Math.sin(p * Math.PI)),
+      cameraYaw: lerp(-0.42, 0.36, sr),
       liveYawBlend: 0,
-      pitch: lerp(0.2, 0.09, e),
-      roll,
-      zoom: lerp(0.82, 0.96, Math.sin(p * Math.PI)),
-      voidBlackout: lerp(0.36, 0.14, e),
+      pitch: lerp(0.18, 0.08, e),
+      roll: lerp(-0.08, 0.06, e),
+      zoom: lerp(0.86, 0.96, Math.sin(p * Math.PI)),
+      voidBlackout: lerp(0.32, 0.12, e),
       sparkAlpha: 0,
       sparkFocus: 1,
       shockwaveProgress: 0,
       whipStreak: 0,
-      fpvWarp: Math.max(0, 0.34 * Math.cos(p * Math.PI * 2)),
+      fpvWarp: Math.max(0, 0.28 * Math.cos(p * Math.PI * 2)),
       filmLightLeak: 0,
-      snowflakeAlpha: 0.3,
+      morphChain: 'none',
+      morphChainProgress: 0,
+      snowflakeAlpha: 0,
       snowflakeReveal: 1,
       reindeerAlpha: 1,
       reindeerReveal: 1,
@@ -579,7 +582,6 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       sleighFlyProgress: 0,
       thrownStarProgress: 0,
       groundImpactProgress: 0,
-      entityMorphProgress: 0,
       treeReveal: 0,
       garlandProgress: 0,
       giftsAlpha: 0,
@@ -587,8 +589,8 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       starReveal: 0,
       greetingAlpha: 0,
       uiAlpha: 0,
-      snowIntensity: lerp(0.62, 0.88, e),
-      bokehIntensity: lerp(0.52, 0.25, e),
+      snowIntensity: lerp(0.65, 0.9, e),
+      bokehIntensity: lerp(0.45, 0.22, e),
       vignetteStrength: 0.6,
       letterboxRatio,
       actIndex: 2,
@@ -599,133 +601,62 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
   }
 
   // =========================================================================
-  // STAGE 3T (10.6s -> 11.75s): HOLLYWOOD FILM TRANSITION (Stag -> Bells)!
-  //   Phase A (10.6 -> 11.05): Push-Through Antler Crown Match-Cut (camD punches 13 -> 5.6, zoom -> 1.24)
-  //   Phase B (11.05-> 11.75): Barrel-Roll Corkscrew (roll -> +1.55 -> +0.06) + Film Light-Leak + Crash-Zoom Reveal!
+  // 4. MORPH TRANSITION 2 (7.8s -> 9.3s):
+  //    Stag DISINTEGRATES into a swirling golden-ruby stardust river flowing WITH the camera
+  //    and REASSEMBLES seamlessly into the gleaming 3D Twin Christmas Bells & Ruby Bow!
   // =========================================================================
-  if (t < 11.75) {
-    const pushEnd = 11.05;
-    const isPush = t < pushEnd;
-    const pA = clamp01((t - 10.6) / 0.45);
-    const eA = easeInOutCubic(pA);
-    const pB = clamp01((t - pushEnd) / 0.7);
-    const eB = easeInOutCubic(pB);
+  if (t < 9.3) {
+    const p = (t - 7.8) / 1.5;
+    const e = easeInOutCubic(p);
 
-    const deerX = ENTITY_STATIONS.reindeerEnd.x - 0.15;
-    const deerY = ENTITY_STATIONS.reindeerEnd.y + 0.95;
-    const deerZ = ENTITY_STATIONS.reindeerEnd.z;
+    const startX = ENTITY_STATIONS.reindeerEnd.x - 0.15;
+    const startY = ENTITY_STATIONS.reindeerEnd.y + 0.95;
+    const startZ = ENTITY_STATIONS.reindeerEnd.z;
 
-    // Phase A dives right into the Stag's radiant golden antler crown (+1.8, +2.6); Phase B corkscrews straight to Bells!
-    const targetX = isPush ? lerp(deerX, deerX + 1.6, eA) : lerp(deerX + 1.6, ENTITY_STATIONS.bells.x, eB);
-    const targetY = isPush ? lerp(deerY, deerY + 2.1, eA) : lerp(deerY + 2.1, ENTITY_STATIONS.bells.y, eB);
-    const targetZ = isPush ? lerp(deerZ, deerZ - 0.8, eA) : lerp(deerZ - 0.8, ENTITY_STATIONS.bells.z, eB);
+    const endX = ENTITY_STATIONS.bells.x;
+    const endY = ENTITY_STATIONS.bells.y;
+    const endZ = ENTITY_STATIONS.bells.z;
 
-    const camD = isPush ? lerp(13.0, 5.6, eA) : lerp(5.6, 13.4, easeOutQuart(pB));
-    const zoom = isPush ? lerp(0.82, 1.28, eA) : lerp(1.28, 0.68, easeOutQuart(pB));
-    const cameraYaw = isPush ? lerp(0.44, 0.68, eA) : lerp(0.68, 0.35, eB);
-    const pitch = isPush ? lerp(0.09, -0.06, eA) : lerp(-0.06, 0.08, eB);
-    // Cinema Barrel-Roll Corkscrew swooping into the Bells reveal!
-    const roll = isPush
-      ? lerp(0.09, 0.42, eA)
-      : lerp(0.42, 0.06, eB) + Math.sin(pB * Math.PI) * 1.18;
-
-    const filmLightLeak = Math.sin(clamp01((t - 10.75) / 0.88) * Math.PI);
-    const whipStreak = isPush ? 0 : Math.sin(pB * Math.PI) * 1.0;
-    const fpvWarp = isPush ? pA * 0.88 : Math.sin(pB * Math.PI) * 1.0;
+    // Camera glides smoothly right along the flowing particle river!
+    const targetX = lerp(startX, endX, e);
+    const targetY = lerp(startY, endY, e) + Math.sin(p * Math.PI) * 1.6;
+    const targetZ = lerp(startZ, endZ, e) + Math.sin(p * Math.PI) * 2.2;
 
     return {
       targetX,
       targetY,
       targetZ,
       camX: 0,
-      camY: isPush ? 0 : lerp(0, -0.3, eB),
-      camD,
-      cameraYaw,
+      camY: lerp(0, -0.25, e),
+      camD: lerp(12.6, 12.2, e) + Math.sin(p * Math.PI) * 2.4,
+      cameraYaw: lerp(0.36, 0.32, e),
       liveYawBlend: 0,
-      pitch,
-      roll,
-      zoom,
-      voidBlackout: lerp(0.14, 0.0, clamp01((t - 10.6) / 0.9)),
-      sparkAlpha: 0,
-      sparkFocus: 1,
-      shockwaveProgress: 0,
-      whipStreak,
-      fpvWarp,
-      filmLightLeak,
-      snowflakeAlpha: 0.25,
-      snowflakeReveal: 1,
-      reindeerAlpha: isPush ? 1 : lerp(1, 0.35, eB),
-      reindeerReveal: 1,
-      reindeerLeap: 1.0,
-      bellsAlpha: isPush ? 0 : easeOutQuart(clamp01(pB / 0.65)),
-      bellsReveal: isPush ? 0 : easeOutQuart(clamp01(pB / 0.85)),
-      ornamentsAlpha: isPush ? 0 : easeOutQuart(clamp01((pB - 0.15) / 0.7)),
-      ornamentsReveal: isPush ? 0 : easeOutQuart(clamp01((pB - 0.15) / 0.85)),
-      sleighAlpha: 0,
-      sleighReveal: 0,
-      sleighFlyProgress: 0,
-      thrownStarProgress: 0,
-      groundImpactProgress: 0,
-      entityMorphProgress: 0,
-      treeReveal: 0,
-      garlandProgress: 0,
-      giftsAlpha: 0,
-      starGatherProgress: 0,
-      starReveal: 0,
-      greetingAlpha: 0,
-      uiAlpha: 0,
-      snowIntensity: lerp(0.88, 1.0, clamp01((t - 10.6) / 0.9)),
-      bokehIntensity: isPush ? lerp(0.25, 0.85, eA) : lerp(0.85, 0.2, eB),
-      vignetteStrength: 0.6,
-      letterboxRatio,
-      actIndex: 2,
-      transitionGlow,
-      subtitle,
-      isComplete: false,
-    };
-  }
-
-  // =========================================================================
-  // STAGE 4 (11.75s -> 15.1s): Wide-Angle Close-Up + Parallax Orbital Push-In on Twin Bells & Ornaments
-  // =========================================================================
-  if (t < 15.1) {
-    const orbitP = (t - 11.75) / 3.35;
-    const orbitE = easeInOutCubic(orbitP);
-
-    return {
-      targetX: ENTITY_STATIONS.bells.x,
-      targetY: ENTITY_STATIONS.bells.y,
-      targetZ: ENTITY_STATIONS.bells.z,
-      camX: 0,
-      camY: lerp(-0.3, 0.4, orbitE),
-      camD: lerp(13.4, 9.0, orbitE),
-      cameraYaw: lerp(0.35, 1.52, orbitE),
-      liveYawBlend: 0,
-      pitch: lerp(0.08, -0.06, orbitE),
-      roll: lerp(0.06, -0.08, orbitE),
-      zoom: lerp(0.68, 0.78, orbitE),
-      voidBlackout: 0,
+      pitch: lerp(0.08, 0.06, e),
+      roll: lerp(0.06, 0.04, e) + Math.sin(p * Math.PI) * 0.09,
+      zoom: lerp(0.86, 0.72, e),
+      voidBlackout: lerp(0.12, 0.0, easeOutQuart(p)),
       sparkAlpha: 0,
       sparkFocus: 1,
       shockwaveProgress: 0,
       whipStreak: 0,
-      fpvWarp: 0.08,
+      fpvWarp: Math.sin(p * Math.PI) * 0.45,
       filmLightLeak: 0,
-      snowflakeAlpha: 0.25,
+      morphChain: 'stag-to-bells',
+      morphChainProgress: p,
+      snowflakeAlpha: 0,
       snowflakeReveal: 1,
-      reindeerAlpha: 0.35,
+      reindeerAlpha: 0,
       reindeerReveal: 1,
-      reindeerLeap: 1.0,
-      bellsAlpha: 1,
+      reindeerLeap: 1,
+      bellsAlpha: 0,
       bellsReveal: 1,
-      ornamentsAlpha: 1,
-      ornamentsReveal: 1,
+      ornamentsAlpha: easeOutQuart(clamp01((p - 0.55) / 0.45)),
+      ornamentsReveal: easeOutQuart(clamp01((p - 0.55) / 0.45)),
       sleighAlpha: 0,
       sleighReveal: 0,
       sleighFlyProgress: 0,
       thrownStarProgress: 0,
       groundImpactProgress: 0,
-      entityMorphProgress: 0,
       treeReveal: 0,
       garlandProgress: 0,
       giftsAlpha: 0,
@@ -733,8 +664,8 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       starReveal: 0,
       greetingAlpha: 0,
       uiAlpha: 0,
-      snowIntensity: 1.0,
-      bokehIntensity: lerp(0.2, 0.12, orbitE),
+      snowIntensity: lerp(0.9, 1.0, e),
+      bokehIntensity: lerp(0.22, 0.16, e),
       vignetteStrength: 0.58,
       letterboxRatio,
       actIndex: 2,
@@ -745,68 +676,118 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
   }
 
   // =========================================================================
-  // STAGE 5A (15.1s -> 18.9s): High-Sky Hero Tracking on Realistic 3D Santa Claus & Starlight Sleigh!
+  // 5. TWIN 3D CHRISTMAS BELLS & MINI-GIFTS HERO SHOT (9.3s -> 11.9s, 2.6s)
+  //    Wide-Angle Close-Up + Parallax Orbital Push-In
   // =========================================================================
-  if (t < 18.9) {
-    const whipDur = 0.72;
-    const isWhip = t < 15.1 + whipDur;
-    const whipP = clamp01((t - 15.1) / whipDur);
-    const whipE = easeInOutCubic(whipP);
-    const trackP = clamp01((t - (15.1 + whipDur)) / (3.8 - whipDur));
-    const trackE = easeInOutCubic(trackP);
+  if (t < 11.9) {
+    const p = (t - 9.3) / 2.6;
+    const e = easeInOutCubic(p);
 
-    const whipStreak = isWhip ? -Math.sin(whipP * Math.PI) * 0.9 : 0;
+    return {
+      targetX: ENTITY_STATIONS.bells.x,
+      targetY: ENTITY_STATIONS.bells.y,
+      targetZ: ENTITY_STATIONS.bells.z,
+      camX: 0,
+      camY: lerp(-0.25, 0.35, e),
+      camD: lerp(12.2, 9.0, e),
+      cameraYaw: lerp(0.32, 1.38, e),
+      liveYawBlend: 0,
+      pitch: lerp(0.06, -0.05, e),
+      roll: lerp(0.04, -0.06, e),
+      zoom: lerp(0.72, 0.8, e),
+      voidBlackout: 0,
+      sparkAlpha: 0,
+      sparkFocus: 1,
+      shockwaveProgress: 0,
+      whipStreak: 0,
+      fpvWarp: 0.08,
+      filmLightLeak: 0,
+      morphChain: 'none',
+      morphChainProgress: 0,
+      snowflakeAlpha: 0,
+      snowflakeReveal: 1,
+      reindeerAlpha: 0,
+      reindeerReveal: 1,
+      reindeerLeap: 1,
+      bellsAlpha: 1,
+      bellsReveal: 1,
+      ornamentsAlpha: 1,
+      ornamentsReveal: 1,
+      sleighAlpha: 0,
+      sleighReveal: 0,
+      sleighFlyProgress: 0,
+      thrownStarProgress: 0,
+      groundImpactProgress: 0,
+      treeReveal: 0,
+      garlandProgress: 0,
+      giftsAlpha: 0,
+      starGatherProgress: 0,
+      starReveal: 0,
+      greetingAlpha: 0,
+      uiAlpha: 0,
+      snowIntensity: 1.0,
+      bokehIntensity: lerp(0.16, 0.12, e),
+      vignetteStrength: 0.58,
+      letterboxRatio,
+      actIndex: 2,
+      transitionGlow,
+      subtitle,
+      isComplete: false,
+    };
+  }
 
-    const sleighFly = lerp(0.0, 0.72, easeInOutCubic(clamp01((t - 15.3) / 3.6)));
-    const sx = lerp(ENTITY_STATIONS.sleighStart.x, ENTITY_STATIONS.sleighEnd.x, sleighFly);
-    const sy =
-      lerp(ENTITY_STATIONS.sleighStart.y, ENTITY_STATIONS.sleighEnd.y, sleighFly) +
-      Math.sin(sleighFly * Math.PI) * 1.1;
-    const sz = lerp(ENTITY_STATIONS.sleighStart.z, ENTITY_STATIONS.sleighEnd.z, sleighFly);
+  // =========================================================================
+  // 6. MORPH TRANSITION 3 (11.9s -> 13.4s):
+  //    Twin Bells & Ornaments DISINTEGRATE into a rising ruby-gold river flowing UP WITH camera
+  //    and REASSEMBLE directly into Realistic 3D Santa Claus & his Starlight Sleigh!
+  // =========================================================================
+  if (t < 13.4) {
+    const p = (t - 11.9) / 1.5;
+    const e = easeInOutCubic(p);
 
-    const targetX = lerp(ENTITY_STATIONS.bells.x, sx, whipE);
-    const targetY = lerp(ENTITY_STATIONS.bells.y, sy + 0.85, whipE);
-    const targetZ = lerp(ENTITY_STATIONS.bells.z, sz, whipE);
+    const endX = ENTITY_STATIONS.sleighStart.x;
+    const endY = ENTITY_STATIONS.sleighStart.y + 0.85;
+    const endZ = ENTITY_STATIONS.sleighStart.z;
 
-    const camD = isWhip ? lerp(9.0, 13.4, whipE) : lerp(13.4, 10.6, Math.sin(trackP * Math.PI));
-    const cameraYaw = isWhip ? lerp(1.52, -0.34, whipE) : lerp(-0.34, 0.3, trackE);
-    const pitch = isWhip ? lerp(-0.06, 0.16, whipE) : lerp(0.16, 0.08, trackE);
-    const roll = isWhip ? lerp(-0.08, -0.09, whipE) : lerp(-0.09, 0.07, trackE);
+    const targetX = lerp(ENTITY_STATIONS.bells.x, endX, e);
+    const targetY = lerp(ENTITY_STATIONS.bells.y, endY, e) + Math.sin(p * Math.PI) * 1.4;
+    const targetZ = lerp(ENTITY_STATIONS.bells.z, endZ, e) + Math.sin(p * Math.PI) * 2.5;
 
     return {
       targetX,
       targetY,
       targetZ,
       camX: 0,
-      camY: lerp(0.4, 0, whipE),
-      camD,
-      cameraYaw,
+      camY: lerp(0.35, 0, e),
+      camD: lerp(9.0, 12.8, e) + Math.sin(p * Math.PI) * 2.2,
+      cameraYaw: lerp(1.38, -0.32, e),
       liveYawBlend: 0,
-      pitch,
-      roll,
-      zoom: isWhip ? lerp(0.78, 0.88, whipE) : lerp(0.88, 0.98, trackE),
+      pitch: lerp(-0.05, 0.14, e),
+      roll: lerp(-0.06, -0.08, e) - Math.sin(p * Math.PI) * 0.08,
+      zoom: lerp(0.8, 0.9, e),
       voidBlackout: 0,
       sparkAlpha: 0,
       sparkFocus: 1,
       shockwaveProgress: 0,
-      whipStreak,
-      fpvWarp: isWhip ? Math.sin(whipP * Math.PI) * 0.65 : 0.12,
-      filmLightLeak: isWhip ? Math.sin(whipP * Math.PI) * 0.45 : 0,
-      snowflakeAlpha: 0.2,
+      whipStreak: 0,
+      fpvWarp: Math.sin(p * Math.PI) * 0.5,
+      filmLightLeak: 0,
+      morphChain: 'bells-to-sleigh',
+      morphChainProgress: p,
+      snowflakeAlpha: 0,
       snowflakeReveal: 1,
-      reindeerAlpha: 0.35,
+      reindeerAlpha: 0,
       reindeerReveal: 1,
-      reindeerLeap: 1.0,
-      bellsAlpha: lerp(1.0, 0.35, whipE),
+      reindeerLeap: 1,
+      bellsAlpha: 0,
       bellsReveal: 1,
-      ornamentsAlpha: lerp(1.0, 0.35, whipE),
+      ornamentsAlpha: Math.max(0, 1 - p * 1.8),
       ornamentsReveal: 1,
-      sleighAlpha: easeOutQuart(clamp01((t - 15.22) / 0.6)),
-      sleighReveal: easeOutQuart(clamp01((t - 15.22) / 0.95)),
-      sleighFlyProgress: sleighFly,
+      sleighAlpha: 0,
+      sleighReveal: 1,
+      sleighFlyProgress: 0,
       thrownStarProgress: 0,
       groundImpactProgress: 0,
-      entityMorphProgress: 0,
       treeReveal: 0,
       garlandProgress: 0,
       giftsAlpha: 0,
@@ -826,10 +807,77 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
   }
 
   // =========================================================================
-  // STAGE 5B (18.9s -> 20.6s): SANTA THROWS MULTICOLOR MAGIC STAR -> FAST FPV CHASE DIVE!
+  // 7A. REALISTIC 3D SANTA CLAUS & STARLIGHT SLEIGH FLYOVER (13.4s -> 16.4s, 3.0s)
   // =========================================================================
-  if (t < 20.6) {
-    const p = (t - 18.9) / 1.7;
+  if (t < 16.4) {
+    const p = (t - 13.4) / 3.0;
+    const e = easeInOutCubic(p);
+
+    const sleighFly = lerp(0.0, 0.72, e);
+    const sx = lerp(ENTITY_STATIONS.sleighStart.x, ENTITY_STATIONS.sleighEnd.x, sleighFly);
+    const sy =
+      lerp(ENTITY_STATIONS.sleighStart.y, ENTITY_STATIONS.sleighEnd.y, sleighFly) +
+      Math.sin(sleighFly * Math.PI) * 1.1;
+    const sz = lerp(ENTITY_STATIONS.sleighStart.z, ENTITY_STATIONS.sleighEnd.z, sleighFly);
+
+    return {
+      targetX: sx,
+      targetY: sy + 0.85,
+      targetZ: sz,
+      camX: 0,
+      camY: 0,
+      camD: lerp(12.8, 10.4, Math.sin(p * Math.PI)),
+      cameraYaw: lerp(-0.32, 0.3, e),
+      liveYawBlend: 0,
+      pitch: lerp(0.14, 0.08, e),
+      roll: lerp(-0.08, 0.07, e),
+      zoom: lerp(0.9, 0.98, e),
+      voidBlackout: 0,
+      sparkAlpha: 0,
+      sparkFocus: 1,
+      shockwaveProgress: 0,
+      whipStreak: 0,
+      fpvWarp: 0.1,
+      filmLightLeak: 0,
+      morphChain: 'none',
+      morphChainProgress: 0,
+      snowflakeAlpha: 0,
+      snowflakeReveal: 1,
+      reindeerAlpha: 0,
+      reindeerReveal: 1,
+      reindeerLeap: 1,
+      bellsAlpha: 0,
+      bellsReveal: 1,
+      ornamentsAlpha: 0,
+      ornamentsReveal: 1,
+      sleighAlpha: 1,
+      sleighReveal: 1,
+      sleighFlyProgress: sleighFly,
+      thrownStarProgress: 0,
+      groundImpactProgress: 0,
+      treeReveal: 0,
+      garlandProgress: 0,
+      giftsAlpha: 0,
+      starGatherProgress: 0,
+      starReveal: 0,
+      greetingAlpha: 0,
+      uiAlpha: 0,
+      snowIntensity: 1.0,
+      bokehIntensity: 0.18,
+      vignetteStrength: 0.58,
+      letterboxRatio,
+      actIndex: 3,
+      transitionGlow,
+      subtitle,
+      isComplete: false,
+    };
+  }
+
+  // =========================================================================
+  // 7B. SANTA THROWS MULTICOLOR MAGIC STAR -> FAST FPV COMET CHASE DIVE (16.4s -> 18.0s, 1.6s)
+  // =========================================================================
+  if (t < 18.0) {
+    const p = (t - 16.4) / 1.6;
     const e = easeInOutCubic(p);
 
     const sleighFly = lerp(0.72, 1.08, e);
@@ -850,7 +898,7 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       targetZ: lerp(startSz, starPos.z, lockStar),
       camX: 0,
       camY: lerp(0, 0.85, e),
-      camD: lerp(13.4, 15.0, e),
+      camD: lerp(12.8, 14.8, e),
       cameraYaw: lerp(0.3, 0.96, e),
       liveYawBlend: 0,
       pitch: lerp(0.08, -0.16, e),
@@ -863,21 +911,22 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       whipStreak: 0,
       fpvWarp: Math.sin(p * Math.PI) * 1.0,
       filmLightLeak: 0,
-      snowflakeAlpha: 0.25 * (1 - p * 0.5),
+      morphChain: 'none',
+      morphChainProgress: 0,
+      snowflakeAlpha: 0,
       snowflakeReveal: 1,
-      reindeerAlpha: 0.35 * (1 - p * 0.5),
+      reindeerAlpha: 0,
       reindeerReveal: 1,
-      reindeerLeap: 1.0,
-      bellsAlpha: 0.35 * (1 - p * 0.5),
+      reindeerLeap: 1,
+      bellsAlpha: 0,
       bellsReveal: 1,
-      ornamentsAlpha: 0.35 * (1 - p * 0.5),
+      ornamentsAlpha: 0,
       ornamentsReveal: 1,
       sleighAlpha: sleighFade,
       sleighReveal: 1,
       sleighFlyProgress: sleighFly,
       thrownStarProgress: p,
       groundImpactProgress: 0,
-      entityMorphProgress: 0,
       treeReveal: 0,
       garlandProgress: 0,
       giftsAlpha: 0,
@@ -897,24 +946,19 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
   }
 
   // =========================================================================
-  // STAGE 6A (20.6s -> 22.05s): MULTICOLOR STARBURST PUFF -> GIFTS POP! -> TRUNK IGNITES! (FAST!)
+  // 8A. MULTICOLOR STARBURST "PUFF!" -> 3D GIFTS POP! -> TRUNK IGNITES (18.0s -> 19.35s, 1.35s)
   // =========================================================================
-  if (t < 22.05) {
-    const p = (t - 20.6) / 1.45;
+  if (t < 19.35) {
+    const p = (t - 18.0) / 1.35;
     const e = easeInOutCubic(p);
 
-    const groundImpactProgress = clamp01((t - 20.6) / 1.25);
-    const entityMorphProgress = easeInOutCubic(clamp01((t - 20.6) / 1.35));
-    const entityFade = 1 - easeInOutCubic(clamp01((t - 21.45) / 0.55));
-
+    const groundImpactProgress = clamp01((t - 18.0) / 1.2);
     const targetY = lerp(ENTITY_STATIONS.groundImpact.y, 0, e);
     const camY = lerp(0.85, -6.0, e);
 
-    // PUFF! Right after the multicolor explosion peaks (~0.12s), gifts snap-pop into existence (0 -> 1 in 0.38s!),
-    // then the glowing trunk & lower boughs immediately rise out of them!
-    const giftsAlpha = easeOutQuart(clamp01((t - 20.72) / 0.38));
-    const treeReveal = lerp(0.0, 0.44, easeInOutCubic(clamp01((t - 21.02) / 1.03)));
-    const garlandProgress = lerp(0.0, 0.22, easeInOutCubic(clamp01((t - 21.25) / 0.8)));
+    const giftsAlpha = easeOutQuart(clamp01((t - 18.12) / 0.36));
+    const treeReveal = lerp(0.0, 0.44, easeInOutCubic(clamp01((t - 18.42) / 0.93)));
+    const garlandProgress = lerp(0.0, 0.22, easeInOutCubic(clamp01((t - 18.62) / 0.73)));
 
     return {
       targetX: 0,
@@ -922,7 +966,7 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       targetZ: 0,
       camX: lerp(0, 0.55, Math.sin(p * Math.PI)),
       camY,
-      camD: lerp(15.0, 15.8, e),
+      camD: lerp(14.8, 15.8, e),
       cameraYaw: lerp(0.96, 1.62, e),
       liveYawBlend: 0,
       pitch: lerp(-0.16, -0.14, e),
@@ -935,21 +979,22 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       whipStreak: 0,
       fpvWarp: 0,
       filmLightLeak: 0,
-      snowflakeAlpha: 0.25 * entityFade,
+      morphChain: 'none',
+      morphChainProgress: 0,
+      snowflakeAlpha: 0,
       snowflakeReveal: 1,
-      reindeerAlpha: 0.35 * entityFade,
+      reindeerAlpha: 0,
       reindeerReveal: 1,
-      reindeerLeap: 1.0,
-      bellsAlpha: 0.35 * entityFade,
+      reindeerLeap: 1,
+      bellsAlpha: 0,
       bellsReveal: 1,
-      ornamentsAlpha: 0.35 * entityFade,
+      ornamentsAlpha: 0,
       ornamentsReveal: 1,
       sleighAlpha: 0,
       sleighReveal: 0,
       sleighFlyProgress: 1.08,
       thrownStarProgress: 0,
       groundImpactProgress,
-      entityMorphProgress,
       giftsAlpha,
       treeReveal,
       garlandProgress,
@@ -969,10 +1014,10 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
   }
 
   // =========================================================================
-  // STAGE 6B (22.05s -> 23.75s): FAST SPIRAL CLIMB UP TRUNK & BOUGHS + HITCHCOCK DOLLY-ZOOM!
+  // 8B. FAST SPIRAL CLIMB UP TRUNK & BOUGHS + HITCHCOCK DOLLY-ZOOM (19.35s -> 21.0s, 1.65s)
   // =========================================================================
-  if (t < 23.75) {
-    const p = (t - 22.05) / 1.7;
+  if (t < 21.0) {
+    const p = (t - 19.35) / 1.65;
     const e = easeInOutCubic(p);
 
     const vertigoBell = Math.sin(p * Math.PI);
@@ -1000,6 +1045,8 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       whipStreak: 0,
       fpvWarp: 0.22 * vertigoCurve,
       filmLightLeak: 0,
+      morphChain: 'none',
+      morphChainProgress: 0,
       snowflakeAlpha: 0,
       snowflakeReveal: 0,
       reindeerAlpha: 0,
@@ -1014,7 +1061,6 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       sleighFlyProgress: 1.08,
       thrownStarProgress: 0,
       groundImpactProgress: 0,
-      entityMorphProgress: 1,
       giftsAlpha: 1,
       treeReveal: lerp(0.44, 0.95, e),
       garlandProgress: lerp(0.22, 0.93, e),
@@ -1034,14 +1080,14 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
   }
 
   // =========================================================================
-  // STAGE 7 (23.75s -> 25.25s): SNAPPY SPIRAL PUSH-IN TO TREETOP APEX & 3D STAR IGNITION!
+  // 8C. SNAPPY PUSH-IN TO TREETOP APEX & 3D STAR IGNITION (21.0s -> 22.35s, 1.35s)
   // =========================================================================
-  if (t < 25.25) {
-    const p = (t - 23.75) / 1.5;
+  if (t < 22.35) {
+    const p = (t - 21.0) / 1.35;
     const e = easeInOutCubic(p);
 
-    const starGatherProgress = clamp01((t - 23.78) / 0.48);
-    const starReveal = easeOutQuart(clamp01((t - 24.18) / 0.95));
+    const starGatherProgress = clamp01((t - 21.02) / 0.44);
+    const starReveal = easeOutQuart(clamp01((t - 21.38) / 0.88));
 
     return {
       targetX: 0,
@@ -1062,6 +1108,8 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       whipStreak: 0,
       fpvWarp: 0,
       filmLightLeak: 0,
+      morphChain: 'none',
+      morphChainProgress: 0,
       snowflakeAlpha: 0,
       snowflakeReveal: 0,
       reindeerAlpha: 0,
@@ -1076,7 +1124,6 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
       sleighFlyProgress: 1.08,
       thrownStarProgress: 0,
       groundImpactProgress: 0,
-      entityMorphProgress: 1,
       giftsAlpha: 1,
       treeReveal: lerp(0.95, 1.0, clamp01(p / 0.3)),
       garlandProgress: lerp(0.93, 1.0, clamp01(p / 0.38)),
@@ -1096,9 +1143,9 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
   }
 
   // =========================================================================
-  // STAGE 8 (25.25s -> 27.9s): CRISP GRAND CRANE PULL-BACK -> EXACT C1 SEAMLESS HANDOFF!
+  // 9. CRISP GRAND CRANE PULL-BACK -> EXACT C1 SEAMLESS HANDOFF (22.35s -> 24.8s, 2.45s)
   // =========================================================================
-  const p = (t - 25.25) / 2.65;
+  const p = (t - 22.35) / 2.45;
   const e = easeInOutQuart(p); // Derivative at p = 1 is strictly 0 (zero snap, zero brake!)
 
   return {
@@ -1120,6 +1167,8 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
     whipStreak: 0,
     fpvWarp: 0,
     filmLightLeak: 0,
+    morphChain: 'none',
+    morphChainProgress: 0,
     snowflakeAlpha: 0,
     snowflakeReveal: 0,
     reindeerAlpha: 0,
@@ -1134,14 +1183,13 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
     sleighFlyProgress: 1.08,
     thrownStarProgress: 0,
     groundImpactProgress: 0,
-    entityMorphProgress: 1,
     giftsAlpha: 1,
     treeReveal: 1,
     garlandProgress: 1,
     starGatherProgress: 1,
     starReveal: 1,
-    greetingAlpha: easeInOutCubic(clamp01((t - 26.1) / 1.5)),
-    uiAlpha: easeOutQuart(clamp01((t - 27.0) / 0.9)),
+    greetingAlpha: easeInOutCubic(clamp01((t - 23.15) / 1.4)),
+    uiAlpha: easeOutQuart(clamp01((t - 23.9) / 0.9)),
     snowIntensity: 1.0,
     bokehIntensity: 0,
     vignetteStrength: 0.52 * (1 - e),
@@ -1153,9 +1201,6 @@ export function evaluateCinematicIntro(elapsedSec: number): CinematicIntroFrame 
   };
 }
 
-/**
- * Smooth 0.65s interpolation for "Salta intro ->" (Esc/Space) or prefers-reduced-motion (0.4s)
- */
 export function blendIntroToRest(from: CinematicIntroFrame, progress: number): CinematicIntroFrame {
   const rest = getRestingIntroFrame();
   const e = easeInOutCubic(progress);
@@ -1179,6 +1224,8 @@ export function blendIntroToRest(from: CinematicIntroFrame, progress: number): C
     whipStreak: 0,
     fpvWarp: 0,
     filmLightLeak: 0,
+    morphChain: 'none',
+    morphChainProgress: 0,
     snowflakeAlpha: from.snowflakeAlpha * entityFade,
     snowflakeReveal: from.snowflakeReveal,
     reindeerAlpha: from.reindeerAlpha * entityFade,
@@ -1193,7 +1240,6 @@ export function blendIntroToRest(from: CinematicIntroFrame, progress: number): C
     sleighFlyProgress: from.sleighFlyProgress,
     thrownStarProgress: 0,
     groundImpactProgress: 0,
-    entityMorphProgress: lerp(from.entityMorphProgress, 1, e),
     treeReveal: lerp(from.treeReveal, 1, e),
     garlandProgress: lerp(from.garlandProgress, 1, e),
     giftsAlpha: lerp(from.giftsAlpha, 1, e),

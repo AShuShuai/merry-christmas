@@ -833,8 +833,9 @@ function drawIntroEntities(
     ctx.restore();
   }
 
-  // 3. Separated 3D Christmas Entity Stations + Holographic Filigree + 万象归树 Metamorphosis
+  // 3. Continuous Particle-Metamorphosis Chain + Separated 3D Christmas Sculptures
   const hasEntities =
+    frame.morphChain !== 'none' ||
     frame.reindeerAlpha > 0.006 ||
     frame.snowflakeAlpha > 0.006 ||
     frame.bellsAlpha > 0.006 ||
@@ -845,19 +846,87 @@ function drawIntroEntities(
 
   if (!hasEntities) return;
 
-  const morph = frame.entityMorphProgress;
-  const swirlEnv = morph > 0.001 && morph < 0.999 ? Math.sin(morph * Math.PI) : 0;
-  const drawRibbons = morph > 0.04 && morph < 0.94;
-  const morphLag = Math.max(0, morph - 0.085);
-  const swirlEnvLag = drawRibbons ? Math.sin(morphLag * Math.PI) : 0;
-  const filigreeFade = morph < 0.42 ? 1 - morph / 0.42 : 0;
-
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
 
   const goldRibbonSegs: number[] = [];
-  const emeraldRibbonSegs: number[] = [];
+  const rubyRibbonSegs: number[] = [];
+  let ribbonSwirlAlpha = 0;
 
+  // Reusable exact station transforms so morph start (p=0) and end (p=1) match each sculpture TO THE PIXEL!
+  const transformSnowflake = (p: IntroEntityParticle, out: { x: number; y: number; z: number }) => {
+    const spinZ = time * 0.42;
+    const cosZ = Math.cos(spinZ);
+    const sinZ = Math.sin(spinZ);
+    out.x = ENTITY_STATIONS.snowflakePortal.x + p.x * cosZ - p.y * sinZ;
+    out.y = ENTITY_STATIONS.snowflakePortal.y + p.x * sinZ + p.y * cosZ;
+    out.z = ENTITY_STATIONS.snowflakePortal.z + p.z;
+  };
+
+  const makeStagTransform = (leapVal: number) => {
+    const originX =
+      ENTITY_STATIONS.reindeerStart.x +
+      (ENTITY_STATIONS.reindeerEnd.x - ENTITY_STATIONS.reindeerStart.x) * leapVal;
+    const originY =
+      ENTITY_STATIONS.reindeerStart.y +
+      (ENTITY_STATIONS.reindeerEnd.y - ENTITY_STATIONS.reindeerStart.y) * leapVal +
+      Math.sin(Math.min(1, leapVal) * Math.PI) * 1.1;
+    const originZ =
+      ENTITY_STATIONS.reindeerStart.z +
+      (ENTITY_STATIONS.reindeerEnd.z - ENTITY_STATIONS.reindeerStart.z) * leapVal;
+    const cosH = Math.cos(0.26);
+    const sinH = Math.sin(0.26);
+    const pitchTilt = Math.cos(Math.min(1, leapVal) * Math.PI) * 0.16;
+    const cosP = Math.cos(pitchTilt);
+    const sinP = Math.sin(pitchTilt);
+    return (p: IntroEntityParticle, out: { x: number; y: number; z: number }) => {
+      const gallopBob = Math.sin(time * 5.4 + p.x * 0.45) * 0.08;
+      const px = p.x * 0.96;
+      const py = p.y * 0.96 + gallopBob;
+      const pz = p.z * 0.96;
+      const tx = px * cosP - py * sinP;
+      const ty = px * sinP + py * cosP;
+      out.x = originX + tx * cosH - pz * sinH;
+      out.y = originY + ty;
+      out.z = originZ + tx * sinH + pz * cosH;
+    };
+  };
+
+  const transformBells = (p: IntroEntityParticle, out: { x: number; y: number; z: number }) => {
+    const sway = Math.sin(time * 3.1) * 0.07;
+    const cosS = Math.cos(sway);
+    const sinS = Math.sin(sway);
+    out.x = ENTITY_STATIONS.bells.x + p.x * cosS - p.y * sinS;
+    out.y = ENTITY_STATIONS.bells.y + p.x * sinS + p.y * cosS;
+    out.z = ENTITY_STATIONS.bells.z + p.z;
+  };
+
+  const makeSleighTransform = (flyVal: number) => {
+    const sX =
+      ENTITY_STATIONS.sleighStart.x +
+      (ENTITY_STATIONS.sleighEnd.x - ENTITY_STATIONS.sleighStart.x) * flyVal;
+    const sY =
+      ENTITY_STATIONS.sleighStart.y +
+      (ENTITY_STATIONS.sleighEnd.y - ENTITY_STATIONS.sleighStart.y) * flyVal +
+      Math.sin(Math.min(1, flyVal) * Math.PI) * 1.1;
+    const sZ =
+      ENTITY_STATIONS.sleighStart.z +
+      (ENTITY_STATIONS.sleighEnd.z - ENTITY_STATIONS.sleighStart.z) * flyVal;
+    const sleighPitch = Math.cos(Math.min(1, flyVal) * Math.PI) * 0.07;
+    const cosSP = Math.cos(sleighPitch);
+    const sinSP = Math.sin(sleighPitch);
+    return (p: IntroEntityParticle, out: { x: number; y: number; z: number }) => {
+      const bob = Math.sin(time * 3.4 + p.x * 0.35) * 0.07;
+      const px = p.x * 1.02;
+      const py = p.y * 1.02 + bob;
+      const pz = p.z * 1.02;
+      out.x = sX + px * cosSP - py * sinSP;
+      out.y = sY + px * sinSP + py * cosSP;
+      out.z = sZ + pz;
+    };
+  };
+
+  // Helper 1: Crisp single sculpture renderer with holographic filigree lines
   const renderGroup = (
     list: IntroEntityParticle[],
     groupAlpha: number,
@@ -880,21 +949,8 @@ function drawIntroEntities(
         continue;
       }
       const localReveal = Math.min(1, (revealHead - p.revealOrder) / 0.18);
-
       transformFn(p, pos);
-      let wx = pos.x;
-      let wy = pos.y;
-      let wz = pos.z;
-
-      if (morph > 0.001) {
-        const swirlAngle = p.phase + morph * p.swirlTurns * TAU;
-        const sR = p.swirlRadius * swirlEnv;
-        wx = pos.x + (p.tx - pos.x) * morph + Math.cos(swirlAngle) * sR;
-        wy = pos.y + (p.ty - pos.y) * morph + Math.sin(p.phase + morph * Math.PI) * 1.15 * swirlEnv;
-        wz = pos.z + (p.tz - pos.z) * morph + Math.sin(swirlAngle) * sR;
-      }
-
-      const proj = project(wx, wy, wz);
+      const proj = project(pos.x, pos.y, pos.z);
       if (!proj.visible) {
         projVis[i] = false;
         continue;
@@ -903,31 +959,11 @@ function drawIntroEntities(
       projCacheY[i] = proj.y;
       projVis[i] = true;
 
-      // Delicate holographic filigree energy edges make each sculpture read with razor clarity!
-      if (filigreeFade > 0.02 && p.linkPrev >= 0 && projVis[p.linkPrev]) {
+      if (p.linkPrev >= 0 && projVis[p.linkPrev]) {
         const dx = proj.x - projCacheX[p.linkPrev];
         const dy = proj.y - projCacheY[p.linkPrev];
         if (dx * dx + dy * dy < 18000) {
           filigreeSegs.push(projCacheX[p.linkPrev], projCacheY[p.linkPrev], proj.x, proj.y);
-        }
-      }
-
-      if (drawRibbons && i % 3 === 0) {
-        const lagAngle = p.phase + morphLag * p.swirlTurns * TAU;
-        const sRLag = p.swirlRadius * swirlEnvLag;
-        const lx = pos.x + (p.tx - pos.x) * morphLag + Math.cos(lagAngle) * sRLag;
-        const ly = pos.y + (p.ty - pos.y) * morphLag + Math.sin(p.phase + morphLag * Math.PI) * 1.15 * swirlEnvLag;
-        const lz = pos.z + (p.tz - pos.z) * morphLag + Math.sin(lagAngle) * sRLag;
-        const pLag = project(lx, ly, lz);
-        if (pLag.visible) {
-          const dist2 = (proj.x - pLag.x) * (proj.x - pLag.x) + (proj.y - pLag.y) * (proj.y - pLag.y);
-          if (dist2 > 9 && dist2 < 42000) {
-            if (p.color === 'emerald') {
-              emeraldRibbonSegs.push(pLag.x, pLag.y, proj.x, proj.y);
-            } else {
-              goldRibbonSegs.push(pLag.x, pLag.y, proj.x, proj.y);
-            }
-          }
         }
       }
 
@@ -939,97 +975,175 @@ function drawIntroEntities(
       ctx.globalAlpha = alpha;
       ctx.drawImage(pickSprite(p.color), proj.x - drawSz / 2, proj.y - drawSz / 2, drawSz, drawSz);
 
-      if (p.accent && sprites.diamond && morph < 0.72) {
+      if (p.accent && sprites.diamond) {
         const flareSz = Math.min(96, drawSz * (1.85 + 0.55 * tw));
-        ctx.globalAlpha = alpha * (0.68 + 0.32 * tw) * (1 - morph * 0.85);
+        ctx.globalAlpha = alpha * (0.68 + 0.32 * tw);
         ctx.drawImage(sprites.diamond, proj.x - flareSz / 2, proj.y - flareSz / 2, flareSz, flareSz);
       }
     }
 
-    if (filigreeSegs.length > 0 && filigreeFade > 0.02) {
+    if (filigreeSegs.length > 0) {
       ctx.lineCap = 'round';
       ctx.beginPath();
       for (let s = 0; s < filigreeSegs.length; s += 4) {
         ctx.moveTo(filigreeSegs[s], filigreeSegs[s + 1]);
         ctx.lineTo(filigreeSegs[s + 2], filigreeSegs[s + 3]);
       }
-      ctx.globalAlpha = 0.28 * groupAlpha * filigreeFade;
+      ctx.globalAlpha = 0.28 * groupAlpha;
       ctx.strokeStyle = filigreeColor;
       ctx.lineWidth = 1.35;
       ctx.stroke();
     }
   };
 
-  // A. Station 1b: Giant Hollow 3D Crystal Snowflake Portal at (0, 0.2, +34)
-  // Camera flies straight THROUGH its luminous hexagonal center in Stage 2 (Foreground Framing + FPV!)
+  // Helper 2: 1-to-1 Disintegrating Particle River -> Follows Moving Camera -> Reassembles into Next Sculpture!
+  const renderMorphChain = (
+    fromList: IntroEntityParticle[],
+    toList: IntroEntityParticle[],
+    fromTf: (p: IntroEntityParticle, out: { x: number; y: number; z: number }) => void,
+    toTf: (p: IntroEntityParticle, out: { x: number; y: number; z: number }) => void,
+    morphP: number,
+    arcY: number,
+    arcZ: number
+  ) => {
+    const N = Math.max(fromList.length, toList.length);
+    const posA = { x: 0, y: 0, z: 0 };
+    const posB = { x: 0, y: 0, z: 0 };
+    ribbonSwirlAlpha = Math.sin(Math.min(1, morphP) * Math.PI);
+
+    for (let i = 0; i < N; i++) {
+      const a = fromList[i % fromList.length];
+      const b = toList[i % toList.length];
+
+      // Staggered organic disintegration wave (particles peel off in a graceful stardust stream!)
+      const delay = a.revealOrder * 0.26;
+      const rawP = Math.max(0, Math.min(1, (morphP - delay) / (1 - 0.26)));
+      const localP = rawP < 0.5 ? 4 * rawP * rawP * rawP : 1 - Math.pow(-2 * rawP + 2, 3) / 2;
+
+      fromTf(a, posA);
+      toTf(b, posB);
+
+      const swirlEnv = Math.sin(localP * Math.PI);
+      const swirlAng = a.phase + localP * 5.2;
+      const swirlR = (1.6 + (i % 5) * 0.42) * swirlEnv;
+
+      const wx = posA.x + (posB.x - posA.x) * localP + Math.cos(swirlAng) * swirlR;
+      const wy =
+        posA.y +
+        (posB.y - posA.y) * localP +
+        arcY * swirlEnv +
+        Math.sin(a.phase + localP * Math.PI) * 1.1 * swirlEnv;
+      const wz =
+        posA.z +
+        (posB.z - posA.z) * localP +
+        arcZ * swirlEnv +
+        Math.sin(swirlAng) * swirlR;
+
+      const proj = project(wx, wy, wz);
+      if (!proj.visible) continue;
+
+      // Flowing luminous stardust flight ribbons trailing behind moving particles
+      if (localP > 0.05 && localP < 0.95 && i % 3 === 0) {
+        const lagP = Math.max(0, localP - 0.085);
+        const lagEnv = Math.sin(lagP * Math.PI);
+        const lagAng = a.phase + lagP * 5.2;
+        const lagR = (1.6 + (i % 5) * 0.42) * lagEnv;
+        const lx = posA.x + (posB.x - posA.x) * lagP + Math.cos(lagAng) * lagR;
+        const ly =
+          posA.y +
+          (posB.y - posA.y) * lagP +
+          arcY * lagEnv +
+          Math.sin(a.phase + lagP * Math.PI) * 1.1 * lagEnv;
+        const lz =
+          posA.z +
+          (posB.z - posA.z) * lagP +
+          arcZ * lagEnv +
+          Math.sin(lagAng) * lagR;
+        const pLag = project(lx, ly, lz);
+        if (pLag.visible) {
+          const d2 = (proj.x - pLag.x) * (proj.x - pLag.x) + (proj.y - pLag.y) * (proj.y - pLag.y);
+          if (d2 > 8 && d2 < 46000) {
+            const activeCol = localP < 0.5 ? a.color : b.color;
+            if (activeCol === 'ruby') {
+              rubyRibbonSegs.push(pLag.x, pLag.y, proj.x, proj.y);
+            } else {
+              goldRibbonSegs.push(pLag.x, pLag.y, proj.x, proj.y);
+            }
+          }
+        }
+      }
+
+      const activeCol = localP < 0.5 ? a.color : b.color;
+      const sizeMix = a.size + (b.size - a.size) * localP;
+      const tw = 0.68 + 0.32 * Math.sin(time * 5.2 + a.phase);
+      const drawSz = Math.max(2.2, Math.min(64, proj.scale * sizeMix * (0.95 + 0.35 * swirlEnv) * tw));
+      const alpha = Math.min(1, (0.76 + 0.24 * tw) * proj.depthAlpha);
+      if (alpha <= 0.01) continue;
+
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(pickSprite(activeCol), proj.x - drawSz / 2, proj.y - drawSz / 2, drawSz, drawSz);
+
+      const isAcc = localP < 0.5 ? a.accent : b.accent;
+      if (isAcc && sprites.diamond) {
+        const fSz = Math.min(92, drawSz * 1.9);
+        ctx.globalAlpha = alpha * 0.72;
+        ctx.drawImage(sprites.diamond, proj.x - fSz / 2, proj.y - fSz / 2, fSz, fSz);
+      }
+    }
+  };
+
+  // Active 1-to-1 Particle Metamorphosis River Transitions!
+  if (frame.morphChain === 'snowflake-to-stag') {
+    renderMorphChain(
+      entities.snowflake,
+      entities.reindeer,
+      transformSnowflake,
+      makeStagTransform(0),
+      frame.morphChainProgress,
+      0.9,
+      0.0
+    );
+  } else if (frame.morphChain === 'stag-to-bells') {
+    renderMorphChain(
+      entities.reindeer,
+      entities.bells,
+      makeStagTransform(1),
+      transformBells,
+      frame.morphChainProgress,
+      1.8,
+      2.4
+    );
+  } else if (frame.morphChain === 'bells-to-sleigh') {
+    renderMorphChain(
+      entities.bells,
+      entities.sleigh,
+      transformBells,
+      makeSleighTransform(0),
+      frame.morphChainProgress,
+      1.5,
+      2.6
+    );
+  }
+
+  // Individual Sculptures (strictly one hero sculpture active at a time -> ZERO clutter!)
   if (frame.snowflakeAlpha > 0.006) {
-    const spinZ = time * 0.42;
-    const cosZ = Math.cos(spinZ);
-    const sinZ = Math.sin(spinZ);
-    const sfX = ENTITY_STATIONS.snowflakePortal.x;
-    const sfY = ENTITY_STATIONS.snowflakePortal.y;
-    const sfZ = ENTITY_STATIONS.snowflakePortal.z;
-
-    renderGroup(entities.snowflake, frame.snowflakeAlpha, frame.snowflakeReveal, '#bae6fd', (p, out) => {
-      const rzX = p.x * cosZ - p.y * sinZ;
-      const rzY = p.x * sinZ + p.y * cosZ;
-      out.x = sfX + rzX;
-      out.y = sfY + rzY;
-      out.z = sfZ + p.z;
-    });
+    renderGroup(entities.snowflake, frame.snowflakeAlpha, frame.snowflakeReveal, '#bae6fd', transformSnowflake);
   }
 
-  // B. Station 2: Leaping Starlight Reindeer in its own wide open 3D sky (-24 -> -12, y ~ 2..4, z ~ 22 -> 18)
-  // Fixed heroic world heading (NO -camYaw cancellation!) -> TRUE 3D parallax & low-angle perspective!
   if (frame.reindeerAlpha > 0.006) {
-    const leap = frame.reindeerLeap;
-    const originX = ENTITY_STATIONS.reindeerStart.x + (ENTITY_STATIONS.reindeerEnd.x - ENTITY_STATIONS.reindeerStart.x) * leap;
-    const originY =
-      ENTITY_STATIONS.reindeerStart.y +
-      (ENTITY_STATIONS.reindeerEnd.y - ENTITY_STATIONS.reindeerStart.y) * leap +
-      Math.sin(Math.min(1, leap) * Math.PI) * 1.1;
-    const originZ = ENTITY_STATIONS.reindeerStart.z + (ENTITY_STATIONS.reindeerEnd.z - ENTITY_STATIONS.reindeerStart.z) * leap;
-
-    const deerHeading = 0.26; // Subtle heroic 3D angle facing forward-right along its leap path
-    const cosH = Math.cos(deerHeading);
-    const sinH = Math.sin(deerHeading);
-    const pitchTilt = Math.cos(Math.min(1, leap) * Math.PI) * 0.16;
-    const cosP = Math.cos(pitchTilt);
-    const sinP = Math.sin(pitchTilt);
-
-    renderGroup(entities.reindeer, frame.reindeerAlpha, frame.reindeerReveal, '#fde68a', (p, out) => {
-      const gallopBob = Math.sin(time * 5.4 + p.x * 0.45) * 0.08;
-      const px = p.x * 0.96;
-      const py = p.y * 0.96 + gallopBob;
-      const pz = p.z * 0.96;
-      const tx = px * cosP - py * sinP;
-      const ty = px * sinP + py * cosP;
-      out.x = originX + tx * cosH - pz * sinH;
-      out.y = originY + ty;
-      out.z = originZ + tx * sinH + pz * cosH;
-    });
+    renderGroup(
+      entities.reindeer,
+      frame.reindeerAlpha,
+      frame.reindeerReveal,
+      '#fde68a',
+      makeStagTransform(frame.reindeerLeap)
+    );
   }
 
-  // C. Station 3: Giant Sculpted 3D Twin Christmas Bells & Ruby Bow at (+22, 2.2, +13)
-  // Fixed world orientation -> Wide-Angle Close-Up camera orbits cleanly around all 3D surfaces!
   if (frame.bellsAlpha > 0.006) {
-    const sway = Math.sin(time * 3.1) * 0.07;
-    const cosS = Math.cos(sway);
-    const sinS = Math.sin(sway);
-    const bX = ENTITY_STATIONS.bells.x;
-    const bY = ENTITY_STATIONS.bells.y;
-    const bZ = ENTITY_STATIONS.bells.z;
-
-    renderGroup(entities.bells, frame.bellsAlpha, frame.bellsReveal, '#fcd34d', (p, out) => {
-      const swX = p.x * cosS - p.y * sinS;
-      const swY = p.x * sinS + p.y * cosS;
-      out.x = bX + swX;
-      out.y = bY + swY;
-      out.z = bZ + p.z;
-    });
+    renderGroup(entities.bells, frame.bellsAlpha, frame.bellsReveal, '#fcd34d', transformBells);
   }
 
-  // D. Station 3b: Wide-Radius Orbiting Holographic Mini-Gifts & Baubles around the Bells Station
   if (frame.ornamentsAlpha > 0.006) {
     const orbYaw = time * 0.34;
     const cosO = Math.cos(orbYaw);
@@ -1046,28 +1160,14 @@ function drawIntroEntities(
     });
   }
 
-  // E. Station 4: Santa Claus & his Vintage Starlight Sleigh soaring across the high starry sky!
   if (frame.sleighAlpha > 0.006) {
-    const fly = frame.sleighFlyProgress;
-    const sX = ENTITY_STATIONS.sleighStart.x + (ENTITY_STATIONS.sleighEnd.x - ENTITY_STATIONS.sleighStart.x) * fly;
-    const sY =
-      ENTITY_STATIONS.sleighStart.y +
-      (ENTITY_STATIONS.sleighEnd.y - ENTITY_STATIONS.sleighStart.y) * fly +
-      Math.sin(Math.min(1, fly) * Math.PI) * 1.1;
-    const sZ = ENTITY_STATIONS.sleighStart.z + (ENTITY_STATIONS.sleighEnd.z - ENTITY_STATIONS.sleighStart.z) * fly;
-    const sleighPitch = Math.cos(Math.min(1, fly) * Math.PI) * 0.07;
-    const cosSP = Math.cos(sleighPitch);
-    const sinSP = Math.sin(sleighPitch);
-
-    renderGroup(entities.sleigh, frame.sleighAlpha, frame.sleighReveal, '#fda4af', (p, out) => {
-      const bob = Math.sin(time * 3.4 + p.x * 0.35) * 0.07;
-      const px = p.x * 1.02;
-      const py = p.y * 1.02 + bob;
-      const pz = p.z * 1.02;
-      out.x = sX + px * cosSP - py * sinSP;
-      out.y = sY + px * sinSP + py * cosSP;
-      out.z = sZ + pz;
-    });
+    renderGroup(
+      entities.sleigh,
+      frame.sleighAlpha,
+      frame.sleighReveal,
+      '#fda4af',
+      makeSleighTransform(frame.sleighFlyProgress)
+    );
   }
 
   // F. Stage 5B: Prismatic MULTICOLOR Magic Star Thrown by Santa arcing down to (0, -9.5, 0)!
@@ -1226,35 +1326,35 @@ function drawIntroEntities(
     }
   }
 
-  // Batched luminous convergence ribbons during Stage 5 万象归树 metamorphosis
-  if (goldRibbonSegs.length > 0) {
+  // Batched luminous stardust river ribbons during 1-to-1 particle disintegration & reassembly!
+  if (goldRibbonSegs.length > 0 && ribbonSwirlAlpha > 0.01) {
     ctx.lineCap = 'round';
     ctx.beginPath();
     for (let s = 0; s < goldRibbonSegs.length; s += 4) {
       ctx.moveTo(goldRibbonSegs[s], goldRibbonSegs[s + 1]);
       ctx.lineTo(goldRibbonSegs[s + 2], goldRibbonSegs[s + 3]);
     }
-    ctx.globalAlpha = 0.32 * swirlEnv;
+    ctx.globalAlpha = 0.32 * ribbonSwirlAlpha;
     ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 3.4;
+    ctx.lineWidth = 3.2;
     ctx.stroke();
 
-    ctx.globalAlpha = 0.62 * swirlEnv;
+    ctx.globalAlpha = 0.65 * ribbonSwirlAlpha;
     ctx.strokeStyle = '#fef9c3';
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.15;
     ctx.stroke();
   }
 
-  if (emeraldRibbonSegs.length > 0) {
+  if (rubyRibbonSegs.length > 0 && ribbonSwirlAlpha > 0.01) {
     ctx.lineCap = 'round';
     ctx.beginPath();
-    for (let s = 0; s < emeraldRibbonSegs.length; s += 4) {
-      ctx.moveTo(emeraldRibbonSegs[s], emeraldRibbonSegs[s + 1]);
-      ctx.lineTo(emeraldRibbonSegs[s + 2], emeraldRibbonSegs[s + 3]);
+    for (let s = 0; s < rubyRibbonSegs.length; s += 4) {
+      ctx.moveTo(rubyRibbonSegs[s], rubyRibbonSegs[s + 1]);
+      ctx.lineTo(rubyRibbonSegs[s + 2], rubyRibbonSegs[s + 3]);
     }
-    ctx.globalAlpha = 0.34 * swirlEnv;
-    ctx.strokeStyle = '#34d399';
-    ctx.lineWidth = 2.8;
+    ctx.globalAlpha = 0.38 * ribbonSwirlAlpha;
+    ctx.strokeStyle = '#fb7185';
+    ctx.lineWidth = 2.6;
     ctx.stroke();
   }
 
@@ -1950,33 +2050,33 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         const tIntro = introElapsedRef.current;
         introFrame = evaluateCinematicIntro(tIntro);
 
-        // Synchronized 8-Stage High-Energy Fairy-Tale Web Audio Cues (27.9s film)
+        // Synchronized Continuous Particle-Metamorphosis Web Audio Cues (24.8s film)
         const cues = introAudioCuesRef.current;
-        if (tIntro >= 2.1 && !cues.sparkBloom) {
+        if (tIntro >= 1.9 && !cues.sparkBloom) {
           cues.sparkBloom = true;
           chimeAudio.playSparkBloomPad();
         }
-        if (tIntro >= 5.1 && !cues.reindeer) {
+        if (tIntro >= 4.4 && !cues.reindeer) {
           cues.reindeer = true;
           chimeAudio.playChristmasEntitiesCelesta('reindeer');
         }
-        if (tIntro >= 11.15 && !cues.bells) {
+        if (tIntro >= 8.9 && !cues.bells) {
           cues.bells = true;
           chimeAudio.playChristmasEntitiesCelesta('bells');
         }
-        if (tIntro >= 15.25 && !cues.sleigh) {
+        if (tIntro >= 13.0 && !cues.sleigh) {
           cues.sleigh = true;
           chimeAudio.playSantaSleighJingle();
         }
-        if (tIntro >= 18.9 && !cues.starThrow) {
+        if (tIntro >= 16.4 && !cues.starThrow) {
           cues.starThrow = true;
           chimeAudio.playMagicStarThrow();
         }
-        if (tIntro >= 20.6 && !cues.groundImpact) {
+        if (tIntro >= 18.0 && !cues.groundImpact) {
           cues.groundImpact = true;
           chimeAudio.playGroundImpactBloom();
         }
-        if (tIntro >= 22.05 && !cues.morph) {
+        if (tIntro >= 19.35 && !cues.morph) {
           cues.morph = true;
           chimeAudio.playMetamorphosisCrescendo();
         }
