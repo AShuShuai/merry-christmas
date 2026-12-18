@@ -1,38 +1,34 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
+import Hls from 'hls.js';
 import { Snowflake, Play, RotateCcw, Volume2, VolumeX, ArrowRight } from 'lucide-react';
 import { chimeAudio } from '../utils/audio';
 
 interface Props {
-  /** When false, stays silently mounted to progressively preload /VideoPerChiara.mp4 per quiz step */
+  /** When false, stays silently mounted to progressively warm HLS segments in browser cache per quiz step */
   isVisible: boolean;
-  /** Current quiz progress step (0..4): unlocks progressively larger preload chunks per question */
+  /** Current quiz progress step (0..4): unlocks progressively more cached HLS segments per question */
   quizStep: number;
   onProgressUpdate?: (pct: number, ready: boolean) => void;
   onStartAnimation: () => void;
 }
 
-const VIDEO_URL = '/VideoPerChiara.mp4';
+const HLS_BASE_URL = '/video-chiara';
+const HLS_PLAYLIST_URL = `${HLS_BASE_URL}/playlist.m3u8`;
 
 /**
- * Progressive HTTP Range byte windows prefetched gently into the browser cache across Quiz Steps
- * (calibrated to the web-optimized ~45 MB /VideoPerChiara.mp4):
- * - Step 0 (Q1): 0 -> 6 MB   (~13%)
- * - Step 1 (Q2): 6 -> 14 MB  (~31%)
- * - Step 2 (Q3): 14 -> 24 MB (~53%)
- * - Step 3 (Q4): 24 -> 35 MB (~78%)
- * - Step 4 (Unlocked): 35 -> 45 MB + full browser auto-buffering (100% instant playback!)
+ * Progressive lossless HLS segment prefetching across Quiz Steps:
+ * Each segment is ~10s (~11 MB) copied directly from the original 1616x1080 9.5 Mbps master
+ * with ZERO re-encoding (100% original visual quality, seamless single timeline, zero gaps!).
  */
-const STAGED_BYTE_CHUNKS: Array<{ start: number; end: number }> = [
-  { start: 0, end: 6 * 1024 * 1024 - 1 },
-  { start: 6 * 1024 * 1024, end: 14 * 1024 * 1024 - 1 },
-  { start: 14 * 1024 * 1024, end: 24 * 1024 * 1024 - 1 },
-  { start: 24 * 1024 * 1024, end: 35 * 1024 * 1024 - 1 },
-  { start: 35 * 1024 * 1024, end: 45 * 1024 * 1024 - 1 },
-];
+const SEGMENTS_TO_WARM_BY_STEP = [1, 2, 3, 5, 7];
+
+function segmentUrl(index: number): string {
+  return `${HLS_BASE_URL}/seg_${String(index).padStart(3, '0')}.ts`;
+}
 
 /**
- * Persistent Cinema Video Stage with Staged Progressive Preloading across the Quiz.
- * Keeps ONE <video> DOM node so when Chiara finishes the quiz, playback starts at 0ms with zero re-buffering!
+ * Persistent Cinema Video Stage using Lossless HLS Streaming (hls.js + native Apple Safari HLS).
+ * Plays all 30 lossless segments as ONE seamless 4:53 timeline with zero compression loss and zero gaps.
  */
 export const ChristmasVideoStage = React.memo<Props>(({
   isVisible,
@@ -41,7 +37,9 @@ export const ChristmasVideoStage = React.memo<Props>(({
   onStartAnimation,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const fetchedChunksRef = useRef<Set<number>>(new Set());
+  const hlsRef = useRef<Hls | null>(null);
+  const hlsLoadStartedRef = useRef<boolean>(false);
+  const fetchedUrlsRef = useRef<Set<string>>(new Set());
   const chunkPctRef = useRef<number>(0);
   const mediaPctRef = useRef<number>(0);
   const canPlayRef = useRef<boolean>(false);
@@ -52,34 +50,67 @@ export const ChristmasVideoStage = React.memo<Props>(({
   const [isLaunching, setIsLaunching] = useState(false);
 
   const emitProgress = useCallback(() => {
-    // Combine staged HTTP cache warming + actual HTMLMediaElement buffered readiness
-    const combined = Math.min(
-      100,
-      Math.max(chunkPctRef.current, mediaPctRef.current)
-    );
-    const isReady = canPlayRef.current && combined >= 75;
+    const combined = Math.min(100, Math.max(chunkPctRef.current, mediaPctRef.current));
+    const isReady = canPlayRef.current && combined >= 70;
     onProgressUpdate?.(isReady ? 100 : combined, isReady);
   }, [onProgressUpdate]);
 
-  // 1. Progressive staged Range prefetch tied to quizStep (0 -> 4): warms browser disk cache gently!
+  // 1. Initialize lossless HLS player once (hls.js for Chrome/Edge/Firefox, native HLS for Safari/iOS)
   useEffect(() => {
-    const maxChunkIdx = Math.min(STAGED_BYTE_CHUNKS.length - 1, Math.max(0, quizStep));
+    const v = videoRef.current;
+    if (!v) return;
+
+    if (Hls.isSupported()) {
+      const hls = new Hls({
+        enableWorker: true,
+        autoStartLoad: false,
+        lowLatencyMode: false,
+        maxBufferLength: 45,
+        maxMaxBufferLength: 90,
+        maxBufferSize: 140 * 1000 * 1000,
+        startPosition: 0,
+      });
+      hlsRef.current = hls;
+      hlsLoadStartedRef.current = false;
+
+      hls.loadSource(HLS_PLAYLIST_URL);
+      hls.attachMedia(v);
+
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (!data.fatal) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          hls.startLoad();
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hls.recoverMediaError();
+        }
+      });
+
+      return () => {
+        hls.destroy();
+        hlsRef.current = null;
+        hlsLoadStartedRef.current = false;
+      };
+    }
+
+    if (v.canPlayType('application/vnd.apple.mpegurl')) {
+      v.src = HLS_PLAYLIST_URL;
+    }
+  }, []);
+
+  // 2. Progressively warm playlist + first lossless segments into browser disk cache during Quiz
+  useEffect(() => {
+    const stepIdx = Math.min(SEGMENTS_TO_WARM_BY_STEP.length - 1, Math.max(0, quizStep));
+    const targetSegCount = SEGMENTS_TO_WARM_BY_STEP[stepIdx];
     const controllers: AbortController[] = [];
 
-    const prefetchChunk = async (idx: number) => {
-      if (fetchedChunksRef.current.has(idx)) return;
-      fetchedChunksRef.current.add(idx);
-      const { start, end } = STAGED_BYTE_CHUNKS[idx];
+    const warmUrl = async (url: string) => {
+      if (fetchedUrlsRef.current.has(url)) return;
+      fetchedUrlsRef.current.add(url);
       const ctrl = new AbortController();
       controllers.push(ctrl);
       try {
-        const res = await fetch(VIDEO_URL, {
-          headers: { Range: `bytes=${start}-${end}` },
-          cache: 'force-cache',
-          signal: ctrl.signal,
-        });
+        const res = await fetch(url, { cache: 'force-cache', signal: ctrl.signal });
         if (!res.ok) return;
-        // Consume stream quietly without retaining large buffers in JS RAM
         const reader = res.body?.getReader();
         if (reader) {
           while (true) {
@@ -87,24 +118,34 @@ export const ChristmasVideoStage = React.memo<Props>(({
             if (done) break;
           }
         }
-        const completedCount = fetchedChunksRef.current.size;
-        chunkPctRef.current = Math.min(96, Math.round((completedCount / STAGED_BYTE_CHUNKS.length) * 96));
+        const totalExpected = SEGMENTS_TO_WARM_BY_STEP[SEGMENTS_TO_WARM_BY_STEP.length - 1] + 1;
+        chunkPctRef.current = Math.min(
+          96,
+          Math.round((fetchedUrlsRef.current.size / totalExpected) * 96),
+        );
         emitProgress();
       } catch {
-        // Ignore aborts or non-Range hosts cleanly; native <video> handles streaming regardless
+        // Ignore abort / transient prefetch errors cleanly
       }
     };
 
-    for (let i = 0; i <= maxChunkIdx; i++) {
-      void prefetchChunk(i);
+    void warmUrl(HLS_PLAYLIST_URL);
+    for (let i = 0; i < targetSegCount; i++) {
+      void warmUrl(segmentUrl(i));
+    }
+
+    // Start MediaSource buffer fill silently once Chiara reaches Q4 or enters the Video Stage
+    if ((quizStep >= 3 || isVisible) && hlsRef.current && !hlsLoadStartedRef.current) {
+      hlsLoadStartedRef.current = true;
+      hlsRef.current.startLoad(0);
     }
 
     return () => {
       controllers.forEach((c) => c.abort());
     };
-  }, [quizStep, emitProgress]);
+  }, [quizStep, isVisible, emitProgress]);
 
-  // 2. Track real HTML5 <video> buffer & readiness events
+  // 3. Track HTML5 <video> buffer & readiness events
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -115,11 +156,10 @@ export const ChristmasVideoStage = React.memo<Props>(({
       }
       if (v.buffered.length > 0 && Number.isFinite(v.duration) && v.duration > 0) {
         const bufferedEnd = v.buffered.end(v.buffered.length - 1);
-        // Treat first 35 seconds (or 40% of video) buffered as 100% instant-start readiness!
-        const targetWarmSec = Math.min(v.duration * 0.45, 35);
+        const targetWarmSec = Math.min(v.duration * 0.35, 30);
         mediaPctRef.current = Math.min(100, Math.round((bufferedEnd / Math.max(1, targetWarmSec)) * 100));
       } else if (v.readyState >= 1) {
-        mediaPctRef.current = Math.max(mediaPctRef.current, 15);
+        mediaPctRef.current = Math.max(mediaPctRef.current, 18);
       }
       emitProgress();
     };
@@ -144,13 +184,17 @@ export const ChristmasVideoStage = React.memo<Props>(({
     };
   }, [emitProgress]);
 
-  // 3. The instant isVisible flips true, start playing the ALREADY-BUFFERED <video> immediately!
+  // 4. Start seamless playback immediately once Video stage becomes visible
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
     if (!isVisible) {
       if (!v.paused) v.pause();
       return;
+    }
+    if (hlsRef.current && !hlsLoadStartedRef.current) {
+      hlsLoadStartedRef.current = true;
+      hlsRef.current.startLoad(0);
     }
     setIsEnded(false);
     v.currentTime = 0;
@@ -273,7 +317,7 @@ export const ChristmasVideoStage = React.memo<Props>(({
         </>
       )}
 
-      {/* Persistent Single <video> Element (preloads during Quiz -> plays instantly on Video stage!) */}
+      {/* Persistent Single <video> Element (Lossless HLS stream — 100% original quality, zero gaps!) */}
       <div className={isVisible ? 'animate-video-enter relative z-10 flex w-full max-w-6xl flex-col items-center' : ''}>
         <div className={isVisible ? 'relative inline-flex items-center justify-center' : ''}>
           <div
@@ -285,9 +329,8 @@ export const ChristmasVideoStage = React.memo<Props>(({
           >
             <video
               ref={videoRef}
-              src={VIDEO_URL}
               playsInline
-              preload={quizStep >= 1 || isVisible ? 'auto' : 'metadata'}
+              preload={quizStep >= 2 || isVisible ? 'auto' : 'metadata'}
               controls={isVisible && !isEnded && !needsTapToPlay}
               onEnded={() => setIsEnded(true)}
               className={
