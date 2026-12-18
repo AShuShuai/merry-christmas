@@ -565,15 +565,18 @@ body,
     opacity: 0;
     filter: blur(8px);
     transform: translate3d(-16px, 4px, 0) scale(0.92);
+    background-position: 100% 50%;
   }
-  65% {
+  55% {
     opacity: 1;
     filter: blur(0px);
+    background-position: 48% 50%;
   }
   100% {
     opacity: 1;
     filter: blur(0px);
     transform: translate3d(0, 0, 0) scale(1);
+    background-position: 0% 50%;
   }
 }
 
@@ -588,23 +591,6 @@ body,
   100% {
     opacity: 0.85;
     transform: scaleX(1);
-  }
-}
-
-@keyframes loveLightSweep {
-  0% {
-    opacity: 0;
-    transform: translate3d(-130%, 0, 0) skewX(-20deg);
-  }
-  20% {
-    opacity: 0.9;
-  }
-  80% {
-    opacity: 0.7;
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(260%, 0, 0) skewX(-20deg);
   }
 }
 
@@ -662,10 +648,6 @@ body,
 .animate-love-line-draw {
   transform-origin: left center;
   animation: loveLineDrawLeft 1.45s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
-}
-
-.animate-love-light-sweep {
-  animation: loveLightSweep 1.65s cubic-bezier(0.25, 0.9, 0.3, 1) 0.1s both;
 }
 
 .animate-love-title-out {

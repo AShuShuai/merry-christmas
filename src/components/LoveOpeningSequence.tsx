@@ -308,13 +308,13 @@ export const LoveOpeningSequence = React.memo<Props>(({ onComplete }) => {
       {showChiara && (
         <div className="fixed inset-0 z-20 flex flex-col items-center justify-center px-6 text-center">
           <div className={`relative ${phase === 'chiara-out' ? 'animate-love-title-out' : ''}`}>
-            <div className="relative inline-block overflow-hidden py-2 px-2">
+            <div className="relative inline-block py-2 px-2">
               <h1
                 aria-label={CHIARA_TITLE}
                 className="text-4xl sm:text-6xl md:text-7xl italic font-semibold tracking-[0.06em]"
                 style={{
                   fontFamily: '"Playfair Display", Georgia, serif',
-                  filter: 'drop-shadow(0 0 28px rgba(251, 191, 36, 0.36))',
+                  filter: 'drop-shadow(0 0 24px rgba(251, 191, 36, 0.34))',
                 }}
               >
                 {Array.from(CHIARA_TITLE).map((char, idx) => (
@@ -323,8 +323,11 @@ export const LoveOpeningSequence = React.memo<Props>(({ onComplete }) => {
                     className="animate-love-char-in inline-block"
                     style={{
                       animationDelay: `${160 + idx * 88}ms`,
-                      backgroundImage: 'linear-gradient(180deg, #fffef8 0%, #fde68a 52%, #f59e0b 100%)',
+                      backgroundImage:
+                        'linear-gradient(110deg, #fde68a 0%, #f59e0b 28%, #ffffff 50%, #fef08a 68%, #f59e0b 100%)',
+                      backgroundSize: '260% 100%',
                       WebkitBackgroundClip: 'text',
+                      backgroundClip: 'text',
                       WebkitTextFillColor: 'transparent',
                       minWidth: char === ' ' ? '0.32em' : undefined,
                     }}
@@ -333,17 +336,6 @@ export const LoveOpeningSequence = React.memo<Props>(({ onComplete }) => {
                   </span>
                 ))}
               </h1>
-
-              {/* Cinematic golden light sweep gliding left-to-right across the letters */}
-              <span
-                aria-hidden="true"
-                className="animate-love-light-sweep pointer-events-none absolute inset-y-0 left-0 w-24"
-                style={{
-                  background:
-                    'linear-gradient(90deg, transparent 0%, rgba(255, 250, 224, 0.42) 50%, transparent 100%)',
-                  mixBlendMode: 'screen',
-                }}
-              />
             </div>
 
             {/* Golden underline drawing smoothly from left to right */}
