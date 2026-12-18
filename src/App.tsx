@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { ChristmasTreeCanvas, CanvasHandle, IntroUIState } from './components/ChristmasTreeCanvas';
 import { CinematicSubtitleOverlay } from './components/CinematicSubtitleOverlay';
+import { ChristmasQuizGate } from './components/ChristmasQuizGate';
+import { ChristmasVideoStage } from './components/ChristmasVideoStage';
 import { ControlsPanel } from './components/ControlsPanel';
 import { FloatingPhotosOverlay } from './components/FloatingPhotosOverlay';
 import { HandTrackingWebcam } from './components/HandTrackingWebcam';
@@ -205,6 +207,7 @@ export const App: React.FC = () => {
   });
 
   const canvasRef = useRef<CanvasHandle | null>(null);
+  const [openingStage, setOpeningStage] = useState<'quiz' | 'video' | 'intro'>('quiz');
   const [introUI, setIntroUI] = useState<IntroUIState>({
     mode: 'waiting',
     uiAlpha: 0,
@@ -217,28 +220,29 @@ export const App: React.FC = () => {
     introModeRef.current = next.mode;
     setIntroUI(next);
   }, []);
+  const handleQuizComplete = useCallback(() => {
+    setOpeningStage('video');
+  }, []);
   const handleStartIntro = useCallback(() => {
+    setOpeningStage('intro');
     canvasRef.current?.startIntro();
   }, []);
   const handleSkipIntro = useCallback(() => {
     canvasRef.current?.skipIntro();
   }, []);
 
-  // Keyboard shortcuts during cinematic intro: Enter/Space to start veil, Esc/Space to softly skip intro
+  // Keyboard shortcut strictly during the 3D cinematic intro: Esc/Space to softly skip intro
   useEffect(() => {
-    if (introUI.mode === 'complete') return;
+    if (openingStage !== 'intro' || introUI.mode !== 'playing') return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (introUI.mode === 'waiting' && (e.key === 'Enter' || e.key === ' ')) {
-        e.preventDefault();
-        canvasRef.current?.startIntro();
-      } else if (introUI.mode === 'playing' && (e.key === 'Escape' || e.key === ' ')) {
+      if (e.key === 'Escape' || e.key === ' ') {
         e.preventDefault();
         canvasRef.current?.skipIntro();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [introUI.mode]);
+  }, [openingStage, introUI.mode]);
 
   const [portraitStatus, setPortraitStatus] = useState<{
     status: PortraitLoadStatus;
@@ -511,45 +515,14 @@ export const App: React.FC = () => {
       {/* 4-Act Bilingual Animated Cinema Subtitles (Chinese + Italian) */}
       {introUI.mode === 'playing' && <CinematicSubtitleOverlay subtitle={introUI.subtitle} />}
 
-      {/* Autoplay-Unlock Minimalist Start Veil on Pitch-Black Void (breathing canvas spark shines live above!) */}
-      {introUI.mode === 'waiting' && (
-        <div className="fixed inset-0 z-[65] flex flex-col items-center justify-center bg-transparent px-6 text-center">
-          <div className="mt-40 sm:mt-48 flex flex-col items-center">
-            <p
-              className="mb-2 text-[11px] sm:text-xs uppercase tracking-[0.34em] text-amber-200/75"
-              style={{ fontFamily: '"Cinzel", Georgia, serif' }}
-            >
-              For Chiara
-            </p>
-            <h1
-              className="mb-7 text-2xl sm:text-4xl italic font-semibold tracking-wide text-amber-50/95"
-              style={{
-                fontFamily: '"Playfair Display", Georgia, serif',
-                textShadow: '0 0 26px rgba(251, 191, 36, 0.34)',
-              }}
-            >
-              A Christmas Night
-            </h1>
+      {/* Step 1: Romantic Italian Multiple-Choice Christmas Quiz Gate */}
+      {openingStage === 'quiz' && <ChristmasQuizGate onComplete={handleQuizComplete} />}
 
-            <button
-              type="button"
-              onClick={handleStartIntro}
-              className="group relative inline-flex items-center gap-3 rounded-full border border-amber-200/45 bg-amber-200/[0.07] px-8 py-3 text-sm font-medium tracking-[0.22em] uppercase text-amber-50 backdrop-blur-md transition-all duration-500 hover:border-amber-200/85 hover:bg-amber-200/[0.16] hover:shadow-[0_0_32px_rgba(251,191,36,0.3)] active:scale-95"
-              style={{ fontFamily: '"Cinzel", Georgia, serif' }}
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-300 shadow-[0_0_10px_#fde047] transition-transform duration-500 group-hover:scale-125" />
-              <span>Apri</span>
-            </button>
-
-            <span className="mt-4 text-[11px] tracking-wider text-white/45">
-              Tocca per attivare l&apos;audio e iniziare
-            </span>
-          </div>
-        </div>
-      )}
+      {/* Step 2: Luxury Cinema Video Stage (/VideoPerChiara.mp4) -> "Inizia" launches 3D Intro! */}
+      {openingStage === 'video' && <ChristmasVideoStage onStartAnimation={handleStartIntro} />}
 
       {/* Discrete Cinema Skip Pill ("Salta intro ->") — performs smooth 0.65s handoff blend */}
-      {introUI.mode === 'playing' && (
+      {openingStage === 'intro' && introUI.mode === 'playing' && (
         <button
           type="button"
           onClick={handleSkipIntro}

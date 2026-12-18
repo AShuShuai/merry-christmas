@@ -376,6 +376,29 @@ body,
   animation: subtitlePoeticRiseIt 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.32s forwards;
 }
 
+@keyframes quizShake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  18% {
+    transform: translate3d(-8px, 0, 0);
+  }
+  36% {
+    transform: translate3d(7px, 0, 0);
+  }
+  54% {
+    transform: translate3d(-5px, 0, 0);
+  }
+  72% {
+    transform: translate3d(4px, 0, 0);
+  }
+}
+
+.animate-quiz-shake {
+  animation: quizShake 0.46s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-out,
   .animate-scale-down,
