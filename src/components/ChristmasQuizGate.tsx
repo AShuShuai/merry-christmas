@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { Sparkles, Lock, Heart, ChevronRight, Check } from 'lucide-react';
+import { Sparkles, Lock, Heart, ChevronRight, ChevronDown, Check } from 'lucide-react';
 import { chimeAudio } from '../utils/audio';
 
 interface Props {
@@ -77,6 +77,8 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
   const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
   const [selectedDay, setSelectedDay] = useState<number>(1);
   const [selectedMonth, setSelectedMonth] = useState<number>(1);
+  const [openPicker, setOpenPicker] = useState<'day' | 'month' | null>(null);
+  const pickerContainerRef = useRef<HTMLDivElement | null>(null);
 
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [wrongOptionId, setWrongOptionId] = useState<string | null>(null);
@@ -87,6 +89,24 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
   const [isAdvancing, setIsAdvancing] = useState<boolean>(false);
 
   const advanceTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!openPicker) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (pickerContainerRef.current && !pickerContainerRef.current.contains(e.target as Node)) {
+        setOpenPicker(null);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenPicker(null);
+    };
+    window.addEventListener('pointerdown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [openPicker]);
 
   useEffect(() => {
     return () => {
@@ -131,12 +151,15 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
   const handleSubmitDate = (e: React.FormEvent) => {
     e.preventDefault();
     if (isAdvancing) return;
+    setOpenPicker(null);
     if (selectedDay === 4 && selectedMonth === 10) {
       advanceToStep(1, '4 Ottobre 2026 — il nostro giorno speciale 🤍', 'date');
     } else {
       triggerWrong('date');
     }
   };
+
+  const selectedMonthLabel = MONTHS_IT.find((m) => m.value === selectedMonth)?.label ?? 'Gennaio';
 
   const handleSelectFood = (option: (typeof FOOD_OPTIONS)[number]) => {
     if (isAdvancing) return;
@@ -275,48 +298,54 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
                 </h1>
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5 sm:gap-3 text-left">
-                {/* Giorno */}
-                <label className="flex flex-col gap-1.5">
+              <div ref={pickerContainerRef} className="relative grid grid-cols-3 gap-2.5 sm:gap-3 text-left">
+                {/* Custom Luxury Giorno Picker */}
+                <div className="flex flex-col gap-1.5">
                   <span className="pl-1 text-[10px] uppercase tracking-[0.22em] text-amber-200/65">
                     Giorno
                   </span>
-                  <select
-                    value={selectedDay}
-                    onChange={(e) => {
-                      setSelectedDay(Number(e.target.value));
-                      setErrorMessage('');
-                    }}
-                    className="w-full cursor-pointer rounded-xl border border-amber-200/25 bg-white/[0.06] px-3 py-3 text-center text-sm font-semibold text-amber-50 outline-none transition-all hover:border-amber-200/50 focus:border-amber-300 focus:bg-white/[0.1]"
+                  <button
+                    type="button"
+                    onClick={() => setOpenPicker((prev) => (prev === 'day' ? null : 'day'))}
+                    className={`flex h-[46px] w-full items-center justify-between rounded-xl border px-3.5 text-sm font-semibold text-amber-50 transition-all ${
+                      openPicker === 'day'
+                        ? 'border-amber-300 bg-amber-300/15 shadow-[0_0_20px_rgba(251,191,36,0.25)]'
+                        : 'border-amber-200/25 bg-white/[0.06] hover:border-amber-200/55 hover:bg-white/[0.1]'
+                    }`}
                   >
-                    {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                      <option key={d} value={d} className="bg-[#0b1328] text-amber-50">
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <span className="mx-auto pl-2">{selectedDay}</span>
+                    <ChevronDown
+                      size={15}
+                      className={`shrink-0 text-amber-200/75 transition-transform duration-200 ${
+                        openPicker === 'day' ? 'rotate-180 text-amber-200' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
 
-                {/* Mese */}
-                <label className="flex flex-col gap-1.5">
+                {/* Custom Luxury Mese Picker */}
+                <div className="flex flex-col gap-1.5">
                   <span className="pl-1 text-[10px] uppercase tracking-[0.22em] text-amber-200/65">
                     Mese
                   </span>
-                  <select
-                    value={selectedMonth}
-                    onChange={(e) => {
-                      setSelectedMonth(Number(e.target.value));
-                      setErrorMessage('');
-                    }}
-                    className="w-full cursor-pointer rounded-xl border border-amber-200/25 bg-white/[0.06] px-2.5 py-3 text-center text-sm font-semibold text-amber-50 outline-none transition-all hover:border-amber-200/50 focus:border-amber-300 focus:bg-white/[0.1]"
+                  <button
+                    type="button"
+                    onClick={() => setOpenPicker((prev) => (prev === 'month' ? null : 'month'))}
+                    className={`flex h-[46px] w-full items-center justify-between rounded-xl border px-3 text-sm font-semibold text-amber-50 transition-all ${
+                      openPicker === 'month'
+                        ? 'border-amber-300 bg-amber-300/15 shadow-[0_0_20px_rgba(251,191,36,0.25)]'
+                        : 'border-amber-200/25 bg-white/[0.06] hover:border-amber-200/55 hover:bg-white/[0.1]'
+                    }`}
                   >
-                    {MONTHS_IT.map((m) => (
-                      <option key={m.value} value={m.value} className="bg-[#0b1328] text-amber-50">
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <span className="mx-auto truncate pl-1">{selectedMonthLabel}</span>
+                    <ChevronDown
+                      size={15}
+                      className={`shrink-0 text-amber-200/75 transition-transform duration-200 ${
+                        openPicker === 'month' ? 'rotate-180 text-amber-200' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
 
                 {/* Anno fisso 2026 */}
                 <div className="flex flex-col gap-1.5">
@@ -328,6 +357,84 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
                     <Lock size={12} className="text-amber-300/80" />
                   </div>
                 </div>
+
+                {/* Custom Popover: Luxury Mini-Calendar Day Grid (1..31, zero native scrollbar!) */}
+                {openPicker === 'day' && (
+                  <div className="animate-scale-up absolute left-0 right-0 top-[calc(100%+10px)] z-30 rounded-2xl border border-amber-200/35 bg-[#081024]/96 p-3.5 shadow-[0_20px_60px_rgba(0,0,0,0.85),0_0_32px_rgba(251,191,36,0.16)] backdrop-blur-2xl">
+                    <div className="mb-2.5 flex items-center justify-between px-1">
+                      <span
+                        className="text-[10px] uppercase tracking-[0.26em] text-amber-200/75"
+                        style={{ fontFamily: '"Cinzel", Georgia, serif' }}
+                      >
+                        Scegli il giorno
+                      </span>
+                      <span className="text-[11px] font-medium text-amber-300/90">
+                        {selectedDay} {selectedMonthLabel}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
+                        const active = d === selectedDay;
+                        return (
+                          <button
+                            key={d}
+                            type="button"
+                            onClick={() => {
+                              setSelectedDay(d);
+                              setErrorMessage('');
+                              setOpenPicker(null);
+                            }}
+                            className={`flex h-9 items-center justify-center rounded-xl border text-xs font-semibold transition-all duration-150 ${
+                              active
+                                ? 'border-amber-300 bg-gradient-to-b from-amber-300/35 to-amber-400/20 text-white shadow-[0_0_14px_rgba(251,191,36,0.4)]'
+                                : 'border-white/5 bg-white/[0.03] text-amber-50/80 hover:border-amber-200/50 hover:bg-amber-200/15 hover:text-white'
+                            }`}
+                          >
+                            {d}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Custom Popover: Luxury 3x4 Italian Months Grid (all 12 months at a glance!) */}
+                {openPicker === 'month' && (
+                  <div className="animate-scale-up absolute left-0 right-0 top-[calc(100%+10px)] z-30 rounded-2xl border border-amber-200/35 bg-[#081024]/96 p-3.5 shadow-[0_20px_60px_rgba(0,0,0,0.85),0_0_32px_rgba(251,191,36,0.16)] backdrop-blur-2xl">
+                    <div className="mb-2.5 flex items-center justify-between px-1">
+                      <span
+                        className="text-[10px] uppercase tracking-[0.26em] text-amber-200/75"
+                        style={{ fontFamily: '"Cinzel", Georgia, serif' }}
+                      >
+                        Scegli il mese
+                      </span>
+                      <span className="text-[11px] font-medium text-amber-300/90">2026</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {MONTHS_IT.map((m) => {
+                        const active = m.value === selectedMonth;
+                        return (
+                          <button
+                            key={m.value}
+                            type="button"
+                            onClick={() => {
+                              setSelectedMonth(m.value);
+                              setErrorMessage('');
+                              setOpenPicker(null);
+                            }}
+                            className={`flex h-10 items-center justify-center rounded-xl border px-2 text-xs font-semibold transition-all duration-150 ${
+                              active
+                                ? 'border-amber-300 bg-gradient-to-b from-amber-300/35 to-amber-400/20 text-white shadow-[0_0_14px_rgba(251,191,36,0.4)]'
+                                : 'border-white/5 bg-white/[0.03] text-amber-50/80 hover:border-amber-200/50 hover:bg-amber-200/15 hover:text-white'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <button
