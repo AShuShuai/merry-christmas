@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Snowflake, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Snowflake, Play, RotateCcw, Volume2, VolumeX, ArrowRight } from 'lucide-react';
 import { chimeAudio } from '../utils/audio';
 
 interface Props {
@@ -273,98 +273,102 @@ export const ChristmasVideoStage = React.memo<Props>(({
       )}
 
       {/* Persistent Single <video> Element (preloads during Quiz -> plays instantly on Video stage!) */}
-      <div className={isVisible ? 'animate-video-enter relative z-10 flex w-full max-w-5xl flex-col items-center' : ''}>
-        <div
-          className={
-            isVisible
-              ? 'animate-golden-breath relative overflow-hidden rounded-2xl sm:rounded-3xl border border-amber-200/35 bg-black'
-              : ''
-          }
-        >
-          <video
-            ref={videoRef}
-            src={VIDEO_URL}
-            playsInline
-            preload={quizStep >= 1 || isVisible ? 'auto' : 'metadata'}
-            controls={isVisible && !isEnded && !needsTapToPlay}
-            onEnded={() => setIsEnded(true)}
+      <div className={isVisible ? 'animate-video-enter relative z-10 flex w-full max-w-6xl flex-col items-center' : ''}>
+        <div className={isVisible ? 'relative inline-flex items-center justify-center' : ''}>
+          <div
             className={
               isVisible
-                ? 'block max-h-[75vh] max-w-[92vw] w-auto object-contain bg-black'
-                : 'h-px w-px'
+                ? 'animate-golden-breath relative z-10 overflow-hidden rounded-2xl sm:rounded-3xl border border-amber-200/35 bg-black'
+                : ''
             }
-          />
+          >
+            <video
+              ref={videoRef}
+              src={VIDEO_URL}
+              playsInline
+              preload={quizStep >= 1 || isVisible ? 'auto' : 'metadata'}
+              controls={isVisible && !isEnded && !needsTapToPlay}
+              onEnded={() => setIsEnded(true)}
+              className={
+                isVisible
+                  ? 'block max-h-[72vh] max-w-[92vw] lg:max-w-[74vw] w-auto object-contain bg-black'
+                  : 'h-px w-px'
+              }
+            />
 
-          {/* Tap-to-play fallback overlay */}
-          {isVisible && needsTapToPlay && !isEnded && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
-              <button
-                type="button"
-                onClick={handleManualPlay}
-                className="group flex h-20 w-20 items-center justify-center rounded-full border border-amber-200/70 bg-amber-300/20 text-amber-50 shadow-[0_0_40px_rgba(251,191,36,0.4)] transition-all duration-300 hover:scale-105 hover:bg-amber-300/35"
-                aria-label="Riproduci il video"
-              >
-                <Play size={30} className="ml-1 fill-amber-100 text-amber-100" />
-              </button>
-              <span className="mt-4 text-xs uppercase tracking-[0.26em] text-amber-100/85">
-                Tocca per riprodurre
-              </span>
-            </div>
-          )}
+            {/* Tap-to-play fallback overlay */}
+            {isVisible && needsTapToPlay && !isEnded && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
+                <button
+                  type="button"
+                  onClick={handleManualPlay}
+                  className="group flex h-20 w-20 items-center justify-center rounded-full border border-amber-200/70 bg-amber-300/20 text-amber-50 shadow-[0_0_40px_rgba(251,191,36,0.4)] transition-all duration-300 hover:scale-105 hover:bg-amber-300/35"
+                  aria-label="Riproduci il video"
+                >
+                  <Play size={30} className="ml-1 fill-amber-100 text-amber-100" />
+                </button>
+                <span className="mt-4 text-xs uppercase tracking-[0.26em] text-amber-100/85">
+                  Tocca per riprodurre
+                </span>
+              </div>
+            )}
+          </div>
 
-          {/* Golden Post-Video Curtain Overlay with "Inizia" Button */}
+          {/* Desktop: Right-Side Emerging Arrow + "Inizia" OUTSIDE the video frame (never covers final text!) */}
           {isVisible && isEnded && (
-            <div className="animate-fade-in absolute inset-0 flex flex-col items-center justify-center bg-[#040814]/88 px-6 text-center">
-              <div
-                className="mb-4 h-[1px] w-32 opacity-0"
-                style={{
-                  background: 'linear-gradient(90deg, transparent, rgba(253, 224, 138, 0.9), transparent)',
-                  animation: 'cinemaFlareExpand 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.1s forwards',
-                }}
-              />
-              <p
-                className="animate-quiz-option mb-2 text-[11px] sm:text-xs uppercase tracking-[0.34em] text-amber-200/80"
-                style={{ fontFamily: '"Cinzel", Georgia, serif', animationDelay: '0.12s' }}
-              >
-                Buon Natale Chiara
-              </p>
-              <h2
-                className="animate-quiz-step-in mb-8 text-2xl sm:text-4xl italic font-semibold text-amber-50"
-                style={{
-                  fontFamily: '"Playfair Display", Georgia, serif',
-                  textShadow: '0 0 28px rgba(251, 191, 36, 0.42)',
-                  animationDelay: '0.2s',
-                }}
-              >
-                E adesso… inizia la magia ✨
-              </h2>
-
+            <div className="hidden lg:flex absolute left-full top-1/2 -translate-y-1/2 pl-5 z-20">
               <button
                 type="button"
                 onClick={handleLaunchAnimation}
-                style={{ fontFamily: '"Cinzel", Georgia, serif', animationDelay: '0.32s' }}
-                className="animate-quiz-option group relative inline-flex items-center gap-3 overflow-hidden rounded-full border border-amber-200/75 bg-gradient-to-r from-amber-400/25 via-amber-300/40 to-amber-400/25 px-9 py-3.5 text-sm font-semibold uppercase tracking-[0.24em] text-white shadow-[0_0_40px_rgba(251,191,36,0.35)] transition-all duration-300 hover:-translate-y-0.5 hover:scale-105 hover:border-amber-100 hover:shadow-[0_0_56px_rgba(251,191,36,0.58)] active:scale-95"
+                style={{ fontFamily: '"Cinzel", Georgia, serif' }}
+                className="animate-video-right-emerge group relative inline-flex items-center overflow-hidden rounded-full border border-amber-200/75 bg-gradient-to-r from-amber-400/20 via-amber-300/35 to-amber-400/25 px-5 py-3.5 text-sm font-semibold uppercase tracking-[0.22em] text-amber-50 shadow-[0_0_36px_rgba(251,191,36,0.34)] transition-all duration-300 hover:scale-105 hover:border-amber-100 hover:shadow-[0_0_52px_rgba(251,191,36,0.58)] active:scale-95 whitespace-nowrap"
               >
                 <span
                   aria-hidden="true"
-                  className="animate-quiz-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/40 to-transparent"
+                  className="animate-quiz-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/35 to-transparent"
                 />
-                <span className="relative z-10 h-2 w-2 animate-pulse rounded-full bg-amber-300 shadow-[0_0_12px_#fde047]" />
-                <span className="relative z-10">Inizia</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleRewatch}
-                style={{ animationDelay: '0.45s' }}
-                className="animate-quiz-option mt-5 inline-flex items-center gap-1.5 text-xs tracking-wider text-white/55 transition-colors hover:text-amber-100"
-              >
-                <RotateCcw size={13} />
-                <span>Rivedi il video</span>
+                <span className="animate-video-inizia-reveal relative z-10 inline-block overflow-hidden whitespace-nowrap">
+                  Inizia
+                </span>
+                <ArrowRight
+                  size={18}
+                  className="animate-video-arrow-nudge relative z-10 shrink-0 text-amber-200 transition-transform duration-300 group-hover:translate-x-1"
+                />
               </button>
             </div>
           )}
         </div>
+
+        {/* Post-Video Bottom Action Bar (strictly BELOW the video, zero overlap with final frame!) */}
+        {isVisible && isEnded && (
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-4">
+            <button
+              type="button"
+              onClick={handleRewatch}
+              style={{ animationDelay: '0.28s' }}
+              className="animate-quiz-option inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 py-2 text-xs tracking-[0.14em] uppercase text-amber-100/75 transition-all duration-300 hover:border-amber-200/45 hover:bg-amber-200/10 hover:text-amber-50"
+            >
+              <RotateCcw size={13} />
+              <span>Ripeti il video</span>
+            </button>
+
+            {/* Compact/Mobile fallback for the Emerging Arrow + "Inizia" button */}
+            <button
+              type="button"
+              onClick={handleLaunchAnimation}
+              style={{ fontFamily: '"Cinzel", Georgia, serif' }}
+              className="lg:hidden animate-video-right-emerge group relative inline-flex items-center overflow-hidden rounded-full border border-amber-200/75 bg-gradient-to-r from-amber-400/20 via-amber-300/35 to-amber-400/25 px-6 py-2.5 text-xs sm:text-sm font-semibold uppercase tracking-[0.22em] text-amber-50 shadow-[0_0_32px_rgba(251,191,36,0.34)] transition-all duration-300 hover:scale-105 hover:border-amber-100 active:scale-95"
+            >
+              <span className="animate-video-inizia-reveal relative z-10 inline-block overflow-hidden whitespace-nowrap">
+                Inizia
+              </span>
+              <ArrowRight
+                size={16}
+                className="animate-video-arrow-nudge relative z-10 shrink-0 text-amber-200"
+              />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -664,6 +664,54 @@ body,
     loveWordDrift 5.6s ease-in-out infinite;
 }
 
+@keyframes videoRightArrowEmerge {
+  0% {
+    opacity: 0;
+    transform: translate3d(-36px, 0, 0) scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes videoIniziaTextReveal {
+  0% {
+    opacity: 0;
+    max-width: 0;
+    margin-right: 0;
+    transform: translate3d(-10px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    max-width: 140px;
+    margin-right: 10px;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes videoArrowNudge {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(4px, 0, 0);
+  }
+}
+
+.animate-video-right-emerge {
+  animation: videoRightArrowEmerge 0.72s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+}
+
+.animate-video-inizia-reveal {
+  animation: videoIniziaTextReveal 0.68s cubic-bezier(0.16, 1, 0.3, 1) 0.52s both;
+}
+
+.animate-video-arrow-nudge {
+  animation: videoArrowNudge 1.8s ease-in-out 1.2s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-out,
   .animate-scale-down,
