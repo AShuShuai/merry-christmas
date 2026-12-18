@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { ChristmasTreeCanvas, CanvasHandle, IntroUIState } from './components/ChristmasTreeCanvas';
 import { CinematicSubtitleOverlay } from './components/CinematicSubtitleOverlay';
+import { LoveOpeningSequence } from './components/LoveOpeningSequence';
 import { ChristmasQuizGate } from './components/ChristmasQuizGate';
 import { ChristmasVideoStage } from './components/ChristmasVideoStage';
 import { ControlsPanel } from './components/ControlsPanel';
@@ -210,12 +211,8 @@ export const App: React.FC = () => {
   });
 
   const canvasRef = useRef<CanvasHandle | null>(null);
-  const [openingStage, setOpeningStage] = useState<'quiz' | 'video' | 'intro'>('quiz');
+  const [openingStage, setOpeningStage] = useState<'title' | 'quiz' | 'video' | 'intro'>('title');
   const [quizStep, setQuizStep] = useState<number>(0);
-  const [videoPreload, setVideoPreload] = useState<{ pct: number; ready: boolean }>({
-    pct: 0,
-    ready: false,
-  });
   const [introUI, setIntroUI] = useState<IntroUIState>({
     mode: 'waiting',
     uiAlpha: 0,
@@ -228,10 +225,8 @@ export const App: React.FC = () => {
     introModeRef.current = next.mode;
     setIntroUI(next);
   }, []);
-  const handleVideoProgress = useCallback((pct: number, ready: boolean) => {
-    setVideoPreload((prev) =>
-      prev.pct === pct && prev.ready === ready ? prev : { pct, ready }
-    );
+  const handleTitleComplete = useCallback(() => {
+    setOpeningStage('quiz');
   }, []);
   const handleQuizComplete = useCallback(() => {
     setOpeningStage('video');
@@ -517,22 +512,22 @@ export const App: React.FC = () => {
         <CinematicSubtitleOverlay subtitle={introUI.subtitle} />
       )}
 
+      {/* Step 0: Cinema Black-Screen Title Sequence ("Chiara Stabile" -> "Ti amo" + 24 Languages Grid) */}
+      {openingStage === 'title' && <LoveOpeningSequence onComplete={handleTitleComplete} />}
+
       {/* Step 1: Ultra-Lightweight Romantic Italian Multiple-Choice Quiz Gate (60fps, zero 3D/WASM overhead!) */}
       {openingStage === 'quiz' && (
         <ChristmasQuizGate
           onComplete={handleQuizComplete}
           onStepChange={setQuizStep}
-          videoBufferPct={videoPreload.pct}
-          videoReady={videoPreload.ready}
         />
       )}
 
-      {/* Step 2: Persistent Video Stage (progressively preloads per quiz question -> plays instantly, then unmounts!) */}
+      {/* Step 2: Persistent Video Stage (silently preloads progressively during Title & Quiz -> plays instantly!) */}
       {openingStage !== 'intro' && (
         <ChristmasVideoStage
           isVisible={openingStage === 'video'}
           quizStep={quizStep}
-          onProgressUpdate={handleVideoProgress}
           onStartAnimation={handleStartIntro}
         />
       )}

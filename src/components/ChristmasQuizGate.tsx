@@ -5,8 +5,6 @@ import { chimeAudio } from '../utils/audio';
 interface Props {
   onComplete: () => void;
   onStepChange?: (step: number) => void;
-  videoBufferPct?: number;
-  videoReady?: boolean;
 }
 
 const MONTHS_IT = [
@@ -94,8 +92,6 @@ const CELEBRATION_SPARKS = Array.from({ length: 14 }, (_, idx) => {
 export const ChristmasQuizGate = React.memo<Props>(({
   onComplete,
   onStepChange,
-  videoBufferPct = 0,
-  videoReady = false,
 }) => {
   const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
   const [selectedDay, setSelectedDay] = useState<number>(1);
@@ -767,20 +763,6 @@ export const ChristmasQuizGate = React.memo<Props>(({
               )}
             </div>
           )}
-
-          {/* Discreet Staged Video Preload Progress Indicator (preloads incrementally per quiz question!) */}
-          <div className="mt-6 flex flex-col items-center gap-1.5 border-t border-white/[0.07] pt-4">
-            <div className="flex w-full items-center justify-between text-[10px] tracking-[0.18em] uppercase text-amber-200/60">
-              <span>{videoReady ? 'Sorpresa pronta ✨' : 'Caricamento sorpresa in corso…'}</span>
-              <span className="font-mono text-amber-200/80">{Math.round(videoBufferPct)}%</span>
-            </div>
-            <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-amber-300/70 via-amber-200 to-emerald-300/90 transition-all duration-500"
-                style={{ width: `${Math.max(4, Math.min(100, videoBufferPct))}%` }}
-              />
-            </div>
-          </div>
         </div>
         </div>
       </div>
