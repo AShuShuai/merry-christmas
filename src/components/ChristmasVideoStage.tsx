@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Sparkles, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Snowflake, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { chimeAudio } from '../utils/audio';
 
 interface Props {
@@ -247,7 +247,7 @@ export const ChristmasVideoStage = React.memo<Props>(({
           {/* Minimalist Top Cinema Header */}
           <div className="animate-quiz-option relative z-10 mb-4 flex w-full max-w-5xl items-center justify-between px-1">
             <div className="flex items-center gap-2 text-amber-200/85">
-              <Sparkles size={14} className="animate-spin-slow text-amber-300" />
+              <Snowflake size={15} className="animate-spin-slow text-sky-200" />
               <span
                 className="text-[11px] sm:text-xs uppercase tracking-[0.28em]"
                 style={{ fontFamily: '"Cinzel", Georgia, serif' }}
@@ -267,13 +267,6 @@ export const ChristmasVideoStage = React.memo<Props>(({
                   {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
                 </button>
               )}
-              <button
-                type="button"
-                onClick={handleLaunchAnimation}
-                className="rounded-full border border-white/20 bg-black/55 px-3.5 py-1.5 text-[11px] font-medium tracking-wide text-white/75 transition-all duration-300 hover:border-amber-200/60 hover:bg-black/80 hover:text-amber-100"
-              >
-                Inizia animazione →
-              </button>
             </div>
           </div>
         </>

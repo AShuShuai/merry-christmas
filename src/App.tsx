@@ -239,22 +239,6 @@ export const App: React.FC = () => {
   const handleStartIntro = useCallback(() => {
     setOpeningStage('intro');
   }, []);
-  const handleSkipIntro = useCallback(() => {
-    canvasRef.current?.skipIntro();
-  }, []);
-
-  // Keyboard shortcut strictly during the 3D cinematic intro: Esc/Space to softly skip intro
-  useEffect(() => {
-    if (openingStage !== 'intro' || introUI.mode !== 'playing') return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === ' ') {
-        e.preventDefault();
-        canvasRef.current?.skipIntro();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [openingStage, introUI.mode]);
 
   const [portraitStatus, setPortraitStatus] = useState<{
     status: PortraitLoadStatus;
@@ -551,17 +535,6 @@ export const App: React.FC = () => {
           onProgressUpdate={handleVideoProgress}
           onStartAnimation={handleStartIntro}
         />
-      )}
-
-      {/* Discrete Cinema Skip Pill ("Salta intro ->") — performs smooth 0.65s handoff blend */}
-      {openingStage === 'intro' && introUI.mode === 'playing' && (
-        <button
-          type="button"
-          onClick={handleSkipIntro}
-          className="fixed bottom-4 right-5 z-[70] rounded-full border border-white/20 bg-black/45 px-3.5 py-1.5 text-[11px] font-medium tracking-wide text-white/75 backdrop-blur-md transition-all duration-300 hover:border-amber-200/55 hover:bg-black/65 hover:text-amber-100"
-        >
-          Salta intro →
-        </button>
       )}
 
       {/* Lazy-Mount MediaPipe Hand Tracking & Controls ONLY after entering the 3D Intro! */}
