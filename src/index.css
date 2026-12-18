@@ -399,6 +399,171 @@ body,
   animation: quizShake 0.46s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
+@keyframes quizCardFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+@keyframes quizAuraPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes quizStepIn {
+  0% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translate3d(0, 14px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes quizOptionIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes quizPickerExpand {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes quizButtonSheen {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.75;
+  }
+  42% {
+    transform: translateX(240%) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(240%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes quizSparkPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.2);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(calc(var(--sx) * 0.45), calc(var(--sy) * 0.45), 0) scale(1.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--sx), var(--sy), 0) scale(0.1);
+  }
+}
+
+@keyframes heartBeatGlow {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 28px rgba(251, 191, 36, 0.32);
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 46px rgba(251, 191, 36, 0.62);
+  }
+}
+
+@keyframes videoFrameEnter {
+  0% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translate3d(0, 18px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes goldenBorderBreath {
+  0%,
+  100% {
+    box-shadow: 0 24px 90px rgba(0, 0, 0, 0.85), 0 0 44px rgba(251, 191, 36, 0.14);
+  }
+  50% {
+    box-shadow: 0 24px 96px rgba(0, 0, 0, 0.88), 0 0 68px rgba(251, 191, 36, 0.28);
+  }
+}
+
+.animate-quiz-float {
+  animation: quizCardFloat 5.6s ease-in-out infinite;
+}
+
+.animate-quiz-aura {
+  animation: quizAuraPulse 6.4s ease-in-out infinite;
+}
+
+.animate-quiz-step-in {
+  animation: quizStepIn 0.52s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-quiz-option {
+  animation: quizOptionIn 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-quiz-picker-expand {
+  animation: quizPickerExpand 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-quiz-sheen {
+  animation: quizButtonSheen 3.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-quiz-spark-pop {
+  animation: quizSparkPop 0.88s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-heart-glow {
+  animation: heartBeatGlow 2.4s ease-in-out infinite;
+}
+
+.animate-video-enter {
+  animation: videoFrameEnter 0.68s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-golden-breath {
+  animation: goldenBorderBreath 4.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-out,
   .animate-scale-down,
