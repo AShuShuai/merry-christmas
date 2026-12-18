@@ -1,78 +1,267 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 interface Props {
   onComplete: () => void;
 }
 
-interface LoveCell {
+interface LovePhraseSource {
   id: string;
-  row: number;
-  col: number;
   text: string;
-  lang: string;
   isChinese?: boolean;
-  delayMs: number;
+  /** Relative typographic prominence (0.75 = delicate whisper, 1.35 = warm highlight) */
+  weight: number;
+}
+
+interface PlacedLoveWord {
+  id: string;
+  text: string;
+  isChinese?: boolean;
+  xPct: number;
+  yPct: number;
+  fontSizePx: number;
   opacity: number;
-  sizeClass: string;
-  offsetX: number;
-  offsetY: number;
   tiltDeg: number;
+  delayMs: number;
+  driftDurationSec: number;
+}
+
+const CHIARA_TITLE = 'Chiara Stabile';
+
+const MULTILINGUAL_POOL: LovePhraseSource[] = [
+  { id: 'zh-1', text: '我爱你', isChinese: true, weight: 1.32 },
+  { id: 'zh-2', text: '我爱你', isChinese: true, weight: 1.16 },
+  { id: 'zh-3', text: '我爱你', isChinese: true, weight: 0.95 },
+  { id: 'en', text: 'I love you', weight: 1.14 },
+  { id: 'fr', text: "Je t'aime", weight: 1.2 },
+  { id: 'es', text: 'Te amo', weight: 1.16 },
+  { id: 'jp', text: '愛してる', weight: 1.15 },
+  { id: 'ko', text: '사랑해', weight: 1.15 },
+  { id: 'de', text: 'Ich liebe dich', weight: 0.96 },
+  { id: 'pt', text: 'Eu te amo', weight: 1.04 },
+  { id: 'el', text: "Σ' αγαπώ", weight: 1.02 },
+  { id: 'ru', text: 'Я тебя люблю', weight: 0.96 },
+  { id: 'ar', text: 'أحبك', weight: 1.22 },
+  { id: 'tr', text: 'Seni seviyorum', weight: 0.92 },
+  { id: 'sv', text: 'Jag älskar dig', weight: 0.94 },
+  { id: 'nl', text: 'Ik hou van jou', weight: 0.94 },
+  { id: 'pl', text: 'Kocham cię', weight: 1.04 },
+  { id: 'ro', text: 'Te iubesc', weight: 1.08 },
+  { id: 'cs', text: 'Miluji tě', weight: 1.02 },
+  { id: 'vi', text: 'Anh yêu em', weight: 1.02 },
+  { id: 'no', text: 'Jeg elsker deg', weight: 0.92 },
+  { id: 'th', text: 'ฉันรักคุณ', weight: 1.06 },
+  { id: 'hu', text: 'Szeretlek', weight: 1.08 },
+  { id: 'tl', text: 'Mahal kita', weight: 1.0 },
+  { id: 'ca', text: "T'estimo", weight: 1.12 },
+  { id: 'fi', text: 'Rakastan sinua', weight: 0.9 },
+  { id: 'hr', text: 'Volim te', weight: 1.06 },
+  { id: 'sq', text: 'Të dua', weight: 1.1 },
+  { id: 'eu', text: 'Maite zaitut', weight: 0.96 },
+  { id: 'sl', text: 'Ljubim te', weight: 1.0 },
+  { id: 'da', text: 'Jeg elsker dig', weight: 0.92 },
+  { id: 'id', text: 'Aku cinta kamu', weight: 0.9 },
+];
+
+interface Rect {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  cx: number;
+  cy: number;
+}
+
+function rectsOverlap(a: Rect, b: Rect): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 }
 
 /**
- * 6x5 non-overlapping grid covering every quadrant of the dark screen while leaving
- * the exact center cells (rows 2-3, cols 1-3) strictly clear for the radiant central "Ti amo".
- * Every cell has bounded micro-offsets (±6px) so phrases NEVER collide with each other!
+ * Places multilingual "Ti amo" phrases organically & randomly across the entire viewport
+ * using Mitchell's Best-Candidate algorithm + exact canvas text measurement and rotated
+ * bounding-box collision rejection. Guarantees zero overlap with each other AND with the
+ * central "Ti amo" hero area, with no rigid grid uniformity.
  */
-const MULTILINGUAL_LOVE_CELLS: LoveCell[] = [
-  // Row 0 (top edge across 5 columns)
-  { id: 'zh-1', row: 0, col: 0, text: '我爱你', lang: 'ZH', isChinese: true, delayMs: 260, opacity: 0.62, sizeClass: 'text-sm sm:text-2xl', offsetX: 4, offsetY: 2, tiltDeg: -2 },
-  { id: 'en', row: 0, col: 1, text: 'I love you', lang: 'EN', delayMs: 620, opacity: 0.42, sizeClass: 'text-[11px] sm:text-lg', offsetX: -3, offsetY: 4, tiltDeg: 1 },
-  { id: 'fr', row: 0, col: 2, text: "Je t'aime", lang: 'FR', delayMs: 180, opacity: 0.56, sizeClass: 'text-xs sm:text-xl', offsetX: 2, offsetY: -2, tiltDeg: -1 },
-  { id: 'jp', row: 0, col: 3, text: '愛してる', lang: 'JA', delayMs: 880, opacity: 0.48, sizeClass: 'text-xs sm:text-xl', offsetX: -4, offsetY: 3, tiltDeg: 2 },
-  { id: 'es', row: 0, col: 4, text: 'Te amo', lang: 'ES', delayMs: 420, opacity: 0.52, sizeClass: 'text-xs sm:text-xl', offsetX: -2, offsetY: -3, tiltDeg: -2 },
+function buildOrganicScatteredLayout(vw: number, vh: number): PlacedLoveWord[] {
+  const isCompact = vw < 640;
+  const baseFontPx = isCompact ? 13 : Math.min(24, Math.max(17, vw * 0.0155));
 
-  // Row 1 (upper mid band)
-  { id: 'ko', row: 1, col: 0, text: '사랑해', lang: 'KO', delayMs: 740, opacity: 0.54, sizeClass: 'text-xs sm:text-xl', offsetX: 5, offsetY: -2, tiltDeg: 2 },
-  { id: 'de', row: 1, col: 1, text: 'Ich liebe dich', lang: 'DE', delayMs: 1120, opacity: 0.38, sizeClass: 'text-[10px] sm:text-base', offsetX: -4, offsetY: 2, tiltDeg: -1 },
-  { id: 'pt', row: 1, col: 2, text: 'Eu te amo', lang: 'PT', delayMs: 520, opacity: 0.46, sizeClass: 'text-[11px] sm:text-lg', offsetX: 3, offsetY: -4, tiltDeg: 1 },
-  { id: 'el', row: 1, col: 3, text: "Σ' αγαπώ", lang: 'EL', delayMs: 1320, opacity: 0.44, sizeClass: 'text-[11px] sm:text-lg', offsetX: -2, offsetY: 2, tiltDeg: -2 },
-  { id: 'ru', row: 1, col: 4, text: 'Я тебя люблю', lang: 'RU', delayMs: 960, opacity: 0.4, sizeClass: 'text-[10px] sm:text-base', offsetX: -4, offsetY: -2, tiltDeg: 1 },
+  // Measure actual rendered text width via offscreen canvas for pixel-accurate bounding boxes
+  let measureCtx: CanvasRenderingContext2D | null = null;
+  if (typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    measureCtx = c.getContext('2d');
+  }
 
-  // Row 2 (left & right flanks framing the center "Ti amo" — cols 1,2,3 kept empty!)
-  { id: 'ar', row: 2, col: 0, text: 'أحبك', lang: 'AR', delayMs: 1480, opacity: 0.5, sizeClass: 'text-sm sm:text-2xl', offsetX: 4, offsetY: 0, tiltDeg: -1 },
-  { id: 'zh-2', row: 2, col: 4, text: '我爱你', lang: 'ZH', isChinese: true, delayMs: 360, opacity: 0.64, sizeClass: 'text-sm sm:text-2xl', offsetX: -4, offsetY: 2, tiltDeg: 2 },
+  // Strictly reserved center box for the radiant "Ti amo" hero title
+  const centerHalfW = Math.min(vw * 0.25, isCompact ? 135 : 225);
+  const centerHalfH = Math.min(vh * 0.19, isCompact ? 86 : 122);
+  const centerExclusion: Rect = {
+    left: vw * 0.5 - centerHalfW,
+    right: vw * 0.5 + centerHalfW,
+    top: vh * 0.5 - centerHalfH,
+    bottom: vh * 0.5 + centerHalfH,
+    cx: vw * 0.5,
+    cy: vh * 0.5,
+  };
 
-  // Row 3 (left & right flanks framing the center "Ti amo" — cols 1,2,3 kept empty!)
-  { id: 'tr', row: 3, col: 0, text: 'Seni seviyorum', lang: 'TR', delayMs: 1720, opacity: 0.36, sizeClass: 'text-[10px] sm:text-base', offsetX: 3, offsetY: 3, tiltDeg: 1 },
-  { id: 'sv', row: 3, col: 4, text: 'Jag älskar dig', lang: 'SV', delayMs: 1240, opacity: 0.4, sizeClass: 'text-[10px] sm:text-base', offsetX: -3, offsetY: -3, tiltDeg: -1 },
+  // Shuffle phrases for a genuinely organic, non-uniform composition each run
+  const shuffled = [...MULTILINGUAL_POOL];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  // Place slightly larger/prominent phrases first so they claim roomy spots naturally
+  shuffled.sort((a, b) => b.weight - a.weight + (Math.random() - 0.5) * 0.25);
 
-  // Row 4 (lower mid band)
-  { id: 'nl', row: 4, col: 0, text: 'Ik hou van jou', lang: 'NL', delayMs: 1620, opacity: 0.38, sizeClass: 'text-[10px] sm:text-base', offsetX: 4, offsetY: -2, tiltDeg: -2 },
-  { id: 'pl', row: 4, col: 1, text: 'Kocham cię', lang: 'PL', delayMs: 1040, opacity: 0.44, sizeClass: 'text-[11px] sm:text-lg', offsetX: -2, offsetY: 3, tiltDeg: 1 },
-  { id: 'ro', row: 4, col: 2, text: 'Te iubesc', lang: 'RO', delayMs: 680, opacity: 0.48, sizeClass: 'text-[11px] sm:text-lg', offsetX: 2, offsetY: 4, tiltDeg: -1 },
-  { id: 'cs', row: 4, col: 3, text: 'Miluji tě', lang: 'CS', delayMs: 1420, opacity: 0.42, sizeClass: 'text-[11px] sm:text-lg', offsetX: -3, offsetY: -2, tiltDeg: 2 },
-  { id: 'vi', row: 4, col: 4, text: 'Anh yêu em', lang: 'VI', delayMs: 1840, opacity: 0.46, sizeClass: 'text-[11px] sm:text-lg', offsetX: -4, offsetY: 2, tiltDeg: -1 },
+  const edgePadX = isCompact ? 12 : 28;
+  const edgePadY = isCompact ? 16 : 26;
+  const gapX = isCompact ? 10 : 18;
+  const gapY = isCompact ? 8 : 14;
 
-  // Row 5 (bottom edge across 5 columns)
-  { id: 'no', row: 5, col: 0, text: 'Jeg elsker deg', lang: 'NO', delayMs: 1960, opacity: 0.36, sizeClass: 'text-[10px] sm:text-base', offsetX: 3, offsetY: -3, tiltDeg: 1 },
-  { id: 'th', row: 5, col: 1, text: 'ฉันรักคุณ', lang: 'TH', delayMs: 1560, opacity: 0.44, sizeClass: 'text-[11px] sm:text-lg', offsetX: -2, offsetY: -2, tiltDeg: -2 },
-  { id: 'hu', row: 5, col: 2, text: 'Szeretlek', lang: 'HU', delayMs: 820, opacity: 0.5, sizeClass: 'text-xs sm:text-xl', offsetX: 2, offsetY: -3, tiltDeg: 1 },
-  { id: 'tl', row: 5, col: 3, text: 'Mahal kita', lang: 'TL', delayMs: 1780, opacity: 0.42, sizeClass: 'text-[11px] sm:text-lg', offsetX: -3, offsetY: -2, tiltDeg: -1 },
-  { id: 'ca', row: 5, col: 4, text: "T'estimo", lang: 'CA', delayMs: 1180, opacity: 0.52, sizeClass: 'text-xs sm:text-xl', offsetX: -4, offsetY: -3, tiltDeg: 2 },
-];
+  const placedRects: Rect[] = [centerExclusion];
+  const placedWords: PlacedLoveWord[] = [];
+
+  for (const phrase of shuffled) {
+    const randomScale = 0.88 + Math.random() * 0.26;
+    const fontSizePx = Math.round(
+      Math.max(11, Math.min(isCompact ? 19 : 31, baseFontPx * phrase.weight * randomScale)),
+    );
+    const tiltDeg = Number(((Math.random() * 2 - 1) * 7.5).toFixed(1));
+    const tiltRad = (Math.abs(tiltDeg) * Math.PI) / 180;
+
+    let textW = phrase.text.length * fontSizePx * (phrase.isChinese ? 1.05 : 0.62);
+    if (measureCtx) {
+      const fontFamily = phrase.isChinese
+        ? '"Noto Serif SC", "Songti SC", Georgia, serif'
+        : 'italic "Playfair Display", Georgia, serif';
+      measureCtx.font = `500 ${fontSizePx}px ${fontFamily}`;
+      textW = Math.max(measureCtx.measureText(phrase.text).width * 1.08, fontSizePx * 1.4);
+    }
+    const textH = fontSizePx * 1.34;
+
+    // Conservative rotated bounding box + clearance padding
+    const rotW = textW * Math.cos(tiltRad) + textH * Math.sin(tiltRad);
+    const rotH = textW * Math.sin(tiltRad) + textH * Math.cos(tiltRad);
+    const halfW = rotW * 0.5 + gapX;
+    const halfH = rotH * 0.5 + gapY;
+
+    const minX = edgePadX + halfW;
+    const maxX = vw - edgePadX - halfW;
+    const minY = edgePadY + halfH;
+    const maxY = vh - edgePadY - halfH;
+    if (minX >= maxX || minY >= maxY) continue;
+
+    // Mitchell's Best-Candidate: sample up to 48 random spots, keep valid non-overlapping ones,
+    // and pick the candidate with the most natural breathing room from existing words.
+    let bestRect: Rect | null = null;
+    let bestMinDistSq = -1;
+
+    const attempts = 56;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const cx = minX + Math.random() * (maxX - minX);
+      const cy = minY + Math.random() * (maxY - minY);
+      const candidate: Rect = {
+        left: cx - halfW,
+        right: cx + halfW,
+        top: cy - halfH,
+        bottom: cy + halfH,
+        cx,
+        cy,
+      };
+
+      let collides = false;
+      let nearestDistSq = Infinity;
+      for (let k = 0; k < placedRects.length; k++) {
+        const other = placedRects[k];
+        if (rectsOverlap(candidate, other)) {
+          collides = true;
+          break;
+        }
+        // Only compare center-to-center distance against other words (k > 0) for even organic spread
+        if (k > 0) {
+          const dx = cx - other.cx;
+          const dy = cy - other.cy;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < nearestDistSq) nearestDistSq = dSq;
+        }
+      }
+
+      if (!collides) {
+        // Add tiny jitter to score so it feels spontaneous rather than hexagonal
+        const score = (nearestDistSq === Infinity ? vw * vw : nearestDistSq) * (0.78 + Math.random() * 0.44);
+        if (score > bestMinDistSq) {
+          bestMinDistSq = score;
+          bestRect = candidate;
+        }
+      }
+    }
+
+    if (bestRect) {
+      placedRects.push(bestRect);
+      const baseOpacity = phrase.isChinese
+        ? 0.5 + Math.random() * 0.22
+        : 0.3 + Math.random() * 0.32;
+      placedWords.push({
+        id: phrase.id,
+        text: phrase.text,
+        isChinese: phrase.isChinese,
+        xPct: (bestRect.cx / vw) * 100,
+        yPct: (bestRect.cy / vh) * 100,
+        fontSizePx,
+        opacity: Number(baseOpacity.toFixed(2)),
+        tiltDeg,
+        delayMs: 0,
+        driftDurationSec: Number((4.8 + Math.random() * 2.8).toFixed(2)),
+      });
+    }
+  }
+
+  // Assign smooth staggered organic appearance delays in random order (220ms -> 2950ms)
+  const delayOrder = placedWords.map((_, i) => i);
+  for (let i = delayOrder.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [delayOrder[i], delayOrder[j]] = [delayOrder[j], delayOrder[i]];
+  }
+  const count = Math.max(1, placedWords.length - 1);
+  delayOrder.forEach((wordIdx, step) => {
+    const normalized = step / count;
+    // Slight ease-out curve so the first wave blooms quickly and the rest fill in gently
+    const delay = 220 + Math.pow(normalized, 0.92) * 2650 + Math.random() * 140;
+    placedWords[wordIdx].delayMs = Math.round(delay);
+  });
+
+  return placedWords;
+}
 
 type TitlePhase = 'chiara-in' | 'chiara-out' | 'tiamo' | 'exit';
 
 /**
  * Pure-black cinema opening title sequence played right before the Quiz:
- * 1. "Chiara Stabile" appears like a movie title at dead center, then softly dissolves.
- * 2. "Ti amo" blooms at dead center.
- * 3. "Ti amo" in 24 languages animates into a strictly non-overlapping grid filling the whole background.
- * 4. Smooth fade directly into the romantic Christmas Quiz.
+ * 1. "Chiara Stabile" reveals cinematically letter-by-letter from left to right with a golden light sweep.
+ * 2. Smoothly dissolves into a radiant central "Ti amo".
+ * 3. Multilingual "Ti amo" phrases bloom gradually in an organic, casually scattered non-overlapping
+ *    constellation covering every area of the dark background.
+ * 4. Smoothly fades straight into the romantic Christmas Quiz.
  */
 export const LoveOpeningSequence = React.memo<Props>(({ onComplete }) => {
   const [phase, setPhase] = useState<TitlePhase>('chiara-in');
+  const [viewport, setViewport] = useState(() => ({
+    vw: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    vh: typeof window !== 'undefined' ? window.innerHeight : 720,
+  }));
+
+  useEffect(() => {
+    const handleResize = () => {
+      setViewport({ vw: window.innerWidth, vh: window.innerHeight });
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const scatteredWords = useMemo(
+    () => buildOrganicScatteredLayout(viewport.vw, viewport.vh),
+    [viewport.vw, viewport.vh],
+  );
 
   useEffect(() => {
     const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -81,10 +270,10 @@ export const LoveOpeningSequence = React.memo<Props>(({ onComplete }) => {
       return () => window.clearTimeout(quickTimer);
     }
 
-    const t1 = window.setTimeout(() => setPhase('chiara-out'), 2650);
-    const t2 = window.setTimeout(() => setPhase('tiamo'), 3550);
-    const t3 = window.setTimeout(() => setPhase('exit'), 8550);
-    const t4 = window.setTimeout(() => onComplete(), 9450);
+    const t1 = window.setTimeout(() => setPhase('chiara-out'), 2950);
+    const t2 = window.setTimeout(() => setPhase('tiamo'), 3850);
+    const t3 = window.setTimeout(() => setPhase('exit'), 9350);
+    const t4 = window.setTimeout(() => onComplete(), 10250);
 
     return () => {
       window.clearTimeout(t1);
@@ -111,74 +300,90 @@ export const LoveOpeningSequence = React.memo<Props>(({ onComplete }) => {
         }`}
         style={{
           background:
-            'radial-gradient(circle at 50% 50%, rgba(251, 191, 36, 0.12) 0%, rgba(251, 191, 36, 0.03) 34%, rgba(0, 0, 0, 0) 68%)',
+            'radial-gradient(circle at 50% 50%, rgba(251, 191, 36, 0.13) 0%, rgba(251, 191, 36, 0.03) 34%, rgba(0, 0, 0, 0) 68%)',
         }}
       />
 
-      {/* PHASE 1: "Chiara Stabile" Cinema Title at Dead Center */}
+      {/* PHASE 1: "Chiara Stabile" Cinema Title — Left-to-Right Letter-by-Letter Reveal */}
       {showChiara && (
         <div className="fixed inset-0 z-20 flex flex-col items-center justify-center px-6 text-center">
-          <div className={phase === 'chiara-out' ? 'animate-love-title-out' : 'animate-love-title-in'}>
-            <h1
-              className="text-4xl sm:text-6xl md:text-7xl italic font-semibold tracking-wider text-amber-50"
-              style={{
-                fontFamily: '"Playfair Display", Georgia, serif',
-                backgroundImage: 'linear-gradient(180deg, #fffef8 0%, #fde68a 52%, #f59e0b 100%)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-                filter: 'drop-shadow(0 0 28px rgba(251, 191, 36, 0.38))',
-              }}
-            >
-              Chiara Stabile
-            </h1>
+          <div className={`relative ${phase === 'chiara-out' ? 'animate-love-title-out' : ''}`}>
+            <div className="relative inline-block overflow-hidden py-2 px-2">
+              <h1
+                aria-label={CHIARA_TITLE}
+                className="text-4xl sm:text-6xl md:text-7xl italic font-semibold tracking-[0.06em]"
+                style={{
+                  fontFamily: '"Playfair Display", Georgia, serif',
+                  filter: 'drop-shadow(0 0 28px rgba(251, 191, 36, 0.36))',
+                }}
+              >
+                {Array.from(CHIARA_TITLE).map((char, idx) => (
+                  <span
+                    key={idx}
+                    className="animate-love-char-in inline-block"
+                    style={{
+                      animationDelay: `${160 + idx * 88}ms`,
+                      backgroundImage: 'linear-gradient(180deg, #fffef8 0%, #fde68a 52%, #f59e0b 100%)',
+                      WebkitBackgroundClip: 'text',
+                      WebkitTextFillColor: 'transparent',
+                      minWidth: char === ' ' ? '0.32em' : undefined,
+                    }}
+                  >
+                    {char === ' ' ? '\u00A0' : char}
+                  </span>
+                ))}
+              </h1>
+
+              {/* Cinematic golden light sweep gliding left-to-right across the letters */}
+              <span
+                aria-hidden="true"
+                className="animate-love-light-sweep pointer-events-none absolute inset-y-0 left-0 w-24"
+                style={{
+                  background:
+                    'linear-gradient(90deg, transparent 0%, rgba(255, 250, 224, 0.42) 50%, transparent 100%)',
+                  mixBlendMode: 'screen',
+                }}
+              />
+            </div>
+
+            {/* Golden underline drawing smoothly from left to right */}
             <div
-              className="mx-auto mt-5 h-[1px] w-40 sm:w-60 opacity-0"
+              className="animate-love-line-draw mx-auto mt-3 h-[1px] w-44 sm:w-64"
               style={{
-                background: 'linear-gradient(90deg, transparent, rgba(253, 224, 138, 0.85), transparent)',
-                animation: 'cinemaFlareExpand 1.3s cubic-bezier(0.16, 1, 0.3, 1) 0.35s forwards',
+                background: 'linear-gradient(90deg, rgba(253, 224, 138, 0.12), rgba(253, 224, 138, 0.9), rgba(253, 224, 138, 0.12))',
               }}
             />
           </div>
         </div>
       )}
 
-      {/* PHASE 2 & 3: Central "Ti amo" + Strictly Non-Overlapping Multilingual Background Grid */}
+      {/* PHASE 2 & 3: Central "Ti amo" + Organic Casually Scattered Non-Overlapping Background */}
       {showTiAmo && (
         <>
-          {/* Full-Viewport 6x5 Non-Overlapping Background Grid */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none fixed inset-0 z-10 grid grid-cols-5 grid-rows-6 gap-2 px-3 py-5 sm:gap-4 sm:px-8 sm:py-8"
-          >
-            {MULTILINGUAL_LOVE_CELLS.map((cell) => (
-              <div
-                key={cell.id}
-                className="flex items-center justify-center overflow-hidden text-center"
-                style={{
-                  gridRow: cell.row + 1,
-                  gridColumn: cell.col + 1,
-                }}
+          <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
+            {scatteredWords.map((word) => (
+              <span
+                key={word.id}
+                className="animate-love-word absolute whitespace-nowrap font-medium tracking-wide text-amber-100"
+                style={
+                  {
+                    left: `${word.xPct}%`,
+                    top: `${word.yPct}%`,
+                    fontSize: `${word.fontSizePx}px`,
+                    fontFamily: word.isChinese
+                      ? '"Noto Serif SC", "Songti SC", Georgia, serif'
+                      : '"Playfair Display", Georgia, serif',
+                    fontStyle: word.isChinese ? 'normal' : 'italic',
+                    animationDelay: `${word.delayMs}ms, ${word.delayMs + 950}ms`,
+                    animationDuration: `0.95s, ${word.driftDurationSec}s`,
+                    textShadow: '0 0 18px rgba(251, 191, 36, 0.3)',
+                    '--lo': String(word.opacity),
+                    '--ltilt': `${word.tiltDeg}deg`,
+                  } as React.CSSProperties
+                }
               >
-                <span
-                  className={`animate-love-word inline-block whitespace-nowrap italic font-medium tracking-wide text-amber-100 ${cell.sizeClass}`}
-                  style={
-                    {
-                      fontFamily: cell.isChinese
-                        ? '"Noto Serif SC", "Songti SC", Georgia, serif'
-                        : '"Playfair Display", Georgia, serif',
-                      fontStyle: cell.isChinese ? 'normal' : 'italic',
-                      animationDelay: `${cell.delayMs}ms, ${cell.delayMs + 950}ms`,
-                      textShadow: '0 0 18px rgba(251, 191, 36, 0.28)',
-                      '--lo': String(cell.opacity),
-                      '--lx': `${cell.offsetX}px`,
-                      '--ly': `${cell.offsetY}px`,
-                      rotate: `${cell.tiltDeg}deg`,
-                    } as React.CSSProperties
-                  }
-                >
-                  {cell.text}
-                </span>
-              </div>
+                {word.text}
+              </span>
             ))}
           </div>
 

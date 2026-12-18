@@ -560,37 +560,76 @@ body,
   animation: goldenBorderBreath 4.4s ease-in-out infinite;
 }
 
-@keyframes loveTitleAppear {
+@keyframes loveCharRevealLeft {
   0% {
     opacity: 0;
-    letter-spacing: 0.28em;
-    transform: translate3d(0, 14px, 0) scale(0.95);
+    filter: blur(8px);
+    transform: translate3d(-16px, 4px, 0) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    filter: blur(0px);
   }
   100% {
     opacity: 1;
-    letter-spacing: 0.08em;
+    filter: blur(0px);
     transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes loveLineDrawLeft {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  18% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0.85;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes loveLightSweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-130%, 0, 0) skewX(-20deg);
+  }
+  20% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
   }
 }
 
 @keyframes loveTitleFadeOut {
   0% {
     opacity: 1;
+    filter: blur(0px);
     transform: translate3d(0, 0, 0) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(0, -10px, 0) scale(1.03);
+    filter: blur(8px);
+    transform: translate3d(14px, -4px, 0) scale(1.03);
   }
 }
 
 @keyframes loveCenterBloom {
   0% {
     opacity: 0;
+    filter: blur(8px);
     transform: translate3d(0, 12px, 0) scale(0.88);
   }
   100% {
     opacity: 1;
+    filter: blur(0px);
     transform: translate3d(0, 0, 0) scale(1);
   }
 }
@@ -598,30 +637,39 @@ body,
 @keyframes loveWordPop {
   0% {
     opacity: 0;
-    transform: translate3d(var(--lx, 0px), calc(var(--ly, 0px) + 14px), 0) scale(0.86);
+    transform: translate3d(-50%, calc(-50% + 14px), 0) scale(0.8) rotate(var(--ltilt, 0deg));
   }
   100% {
     opacity: var(--lo, 0.45);
-    transform: translate3d(var(--lx, 0px), var(--ly, 0px), 0) scale(1);
+    transform: translate3d(-50%, -50%, 0) scale(1) rotate(var(--ltilt, 0deg));
   }
 }
 
 @keyframes loveWordDrift {
   0%,
   100% {
-    transform: translate3d(var(--lx, 0px), var(--ly, 0px), 0);
+    transform: translate3d(-50%, -50%, 0) rotate(var(--ltilt, 0deg));
   }
   50% {
-    transform: translate3d(var(--lx, 0px), calc(var(--ly, 0px) - 5px), 0);
+    transform: translate3d(-50%, calc(-50% - 5px), 0) rotate(var(--ltilt, 0deg));
   }
 }
 
-.animate-love-title-in {
-  animation: loveTitleAppear 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.animate-love-char-in {
+  animation: loveCharRevealLeft 0.78s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-love-line-draw {
+  transform-origin: left center;
+  animation: loveLineDrawLeft 1.45s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+
+.animate-love-light-sweep {
+  animation: loveLightSweep 1.65s cubic-bezier(0.25, 0.9, 0.3, 1) 0.1s both;
 }
 
 .animate-love-title-out {
-  animation: loveTitleFadeOut 0.85s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: loveTitleFadeOut 0.88s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 .animate-love-center-in {
@@ -631,7 +679,7 @@ body,
 .animate-love-word {
   animation:
     loveWordPop 0.95s cubic-bezier(0.16, 1, 0.3, 1) both,
-    loveWordDrift 5.2s ease-in-out infinite;
+    loveWordDrift 5.6s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
