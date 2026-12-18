@@ -1382,6 +1382,7 @@ interface Props {
   settings: TreeSettings;
   gestureDeltaX?: number;
   gestureDeltaY?: number;
+  autoStartIntro?: boolean;
   onPortraitStatusUpdate?: (status: PortraitLoadStatus, message?: string) => void;
   onIntroFrameUpdate?: (state: IntroUIState) => void;
   onCameraUpdate?: (
@@ -1400,6 +1401,7 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
     settings,
     gestureDeltaX = 0,
     gestureDeltaY = 0,
+    autoStartIntro = false,
     onPortraitStatusUpdate,
     onIntroFrameUpdate,
     onCameraUpdate,
@@ -1826,8 +1828,8 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
     };
     let startDelayId: number | null = null;
     image.onload = () => {
-      // Stagger portrait CPU/WASM processing right after the opening intro so frame 1-60 never stutter!
-      const delayMs = requestId === 1 ? 2250 : 60;
+      // Stagger portrait CPU/WASM processing well into the 24.8s intro so opening frames stay silky smooth!
+      const delayMs = requestId === 1 ? 6500 : 60;
       startDelayId = window.setTimeout(() => {
         if (portraitRequestRef.current !== requestId) return;
         void processPortraitImage(image)
@@ -1856,6 +1858,39 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       image.onerror = null;
     };
   }, [settings.portraitUrl, onPortraitStatusUpdate]);
+
+  // Auto-start the 3D cinematic intro immediately when lazy-mounted after the Quiz + Video stage!
+  useEffect(() => {
+    if (!autoStartIntro || introPhaseRef.current !== 'waiting') return;
+    chimeAudio.unlock();
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    manualRotRef.current = { yaw: 0, pitch: 0 };
+    zoomRef.current = 1.0;
+    starSequenceRef.current = 0;
+    introAudioCuesRef.current = {
+      sparkBloom: false,
+      reindeer: false,
+      bells: false,
+      sleigh: false,
+      starThrow: false,
+      groundImpact: false,
+      morph: false,
+      star: false,
+    };
+    if (prefersReducedMotion) {
+      skipStateRef.current = {
+        from: getWaitingIntroFrame(0),
+        elapsed: 0,
+        duration: 0.4,
+      };
+      introPhaseRef.current = 'skipping';
+      return;
+    }
+    chimeAudio.playVoidSparkTone();
+    introElapsedRef.current = 0;
+    skipStateRef.current = null;
+    introPhaseRef.current = 'playing';
+  }, [autoStartIntro]);
 
   // Expose controls to parent via ref
   useImperativeHandle(ref, () => ({

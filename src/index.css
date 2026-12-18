@@ -424,12 +424,10 @@ body,
 @keyframes quizStepIn {
   0% {
     opacity: 0;
-    filter: blur(8px);
-    transform: translate3d(0, 14px, 0) scale(0.97);
+    transform: translate3d(0, 14px, 0) scale(0.975);
   }
   100% {
     opacity: 1;
-    filter: blur(0px);
     transform: translate3d(0, 0, 0) scale(1);
   }
 }
@@ -504,12 +502,10 @@ body,
 @keyframes videoFrameEnter {
   0% {
     opacity: 0;
-    filter: blur(8px);
-    transform: translate3d(0, 18px, 0) scale(0.95);
+    transform: translate3d(0, 16px, 0) scale(0.96);
   }
   100% {
     opacity: 1;
-    filter: blur(0px);
     transform: translate3d(0, 0, 0) scale(1);
   }
 }

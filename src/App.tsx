@@ -40,6 +40,7 @@ interface ChristmasSceneProps {
   settings: TreeSettings;
   gestureState: HandGestureState;
   portraitReady: boolean;
+  autoStartIntro?: boolean;
   onPortraitStatusUpdate: (status: PortraitLoadStatus, message?: string) => void;
   onIntroFrameUpdate: (state: IntroUIState) => void;
   canvasRef: React.MutableRefObject<CanvasHandle | null>;
@@ -57,6 +58,7 @@ const ChristmasScene = React.memo<ChristmasSceneProps>(({
   settings,
   gestureState,
   portraitReady,
+  autoStartIntro = false,
   onPortraitStatusUpdate,
   onIntroFrameUpdate,
   canvasRef,
@@ -130,6 +132,7 @@ const ChristmasScene = React.memo<ChristmasSceneProps>(({
         onPortraitStatusUpdate={onPortraitStatusUpdate}
         onCameraUpdate={handleCameraUpdate}
         onIntroFrameUpdate={onIntroFrameUpdate}
+        autoStartIntro={autoStartIntro}
       />
       {settings.showPhotos && (
         <FloatingPhotosOverlay
@@ -208,6 +211,11 @@ export const App: React.FC = () => {
 
   const canvasRef = useRef<CanvasHandle | null>(null);
   const [openingStage, setOpeningStage] = useState<'quiz' | 'video' | 'intro'>('quiz');
+  const [quizStep, setQuizStep] = useState<number>(0);
+  const [videoPreload, setVideoPreload] = useState<{ pct: number; ready: boolean }>({
+    pct: 0,
+    ready: false,
+  });
   const [introUI, setIntroUI] = useState<IntroUIState>({
     mode: 'waiting',
     uiAlpha: 0,
@@ -220,12 +228,16 @@ export const App: React.FC = () => {
     introModeRef.current = next.mode;
     setIntroUI(next);
   }, []);
+  const handleVideoProgress = useCallback((pct: number, ready: boolean) => {
+    setVideoPreload((prev) =>
+      prev.pct === pct && prev.ready === ready ? prev : { pct, ready }
+    );
+  }, []);
   const handleQuizComplete = useCallback(() => {
     setOpeningStage('video');
   }, []);
   const handleStartIntro = useCallback(() => {
     setOpeningStage('intro');
-    canvasRef.current?.startIntro();
   }, []);
   const handleSkipIntro = useCallback(() => {
     canvasRef.current?.skipIntro();
@@ -469,25 +481,29 @@ export const App: React.FC = () => {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#000000] select-none">
-      <ChristmasScene
-        settings={settings}
-        gestureState={gestureState}
-        portraitReady={portraitStatus.status === 'ready'}
-        onPortraitStatusUpdate={handlePortraitStatusUpdate}
-        onIntroFrameUpdate={handleIntroFrameUpdate}
-        canvasRef={canvasRef}
-        isPhotoOpen={selectedPhoto !== null}
-        isPhotoClosing={isPhotoClosing}
-        selectedPhotoId={selectedPhoto?.id}
-        openedPhotoIds={openedPhotoIds}
-        onSelectPhoto={handleSelectPhoto}
-        onPhotoOriginUpdate={handlePhotoOriginUpdate}
-        onRequestClosePhoto={requestPhotoClose}
-        onPinchWhilePhotoOpen={handlePinchWhilePhotoOpen}
-      />
+      {/* Lazy-Mount Heavy 3D Canvas, Particle Engine & Portrait Processor ONLY once the Quiz & Video finish! */}
+      {openingStage === 'intro' && (
+        <ChristmasScene
+          settings={settings}
+          gestureState={gestureState}
+          portraitReady={portraitStatus.status === 'ready'}
+          autoStartIntro
+          onPortraitStatusUpdate={handlePortraitStatusUpdate}
+          onIntroFrameUpdate={handleIntroFrameUpdate}
+          canvasRef={canvasRef}
+          isPhotoOpen={selectedPhoto !== null}
+          isPhotoClosing={isPhotoClosing}
+          selectedPhotoId={selectedPhoto?.id}
+          openedPhotoIds={openedPhotoIds}
+          onSelectPhoto={handleSelectPhoto}
+          onPhotoOriginUpdate={handlePhotoOriginUpdate}
+          onRequestClosePhoto={requestPhotoClose}
+          onPinchWhilePhotoOpen={handlePinchWhilePhotoOpen}
+        />
+      )}
 
-      {/* 2.39:1 Cinema Letterbox Bars (GPU-composited scaleY, smooth retraction in Shot 5) */}
-      {introUI.letterboxRatio > 0.002 && (
+      {/* 2.39:1 Cinema Letterbox Bars (GPU-composited scaleY, smooth retraction in finale) */}
+      {openingStage === 'intro' && introUI.letterboxRatio > 0.002 && (
         <>
           <div
             aria-hidden="true"
@@ -512,14 +528,30 @@ export const App: React.FC = () => {
         </>
       )}
 
-      {/* 4-Act Bilingual Animated Cinema Subtitles (Chinese + Italian) */}
-      {introUI.mode === 'playing' && <CinematicSubtitleOverlay subtitle={introUI.subtitle} />}
+      {/* Bilingual Animated Cinema Subtitles (Chinese + Italian) */}
+      {openingStage === 'intro' && introUI.mode === 'playing' && (
+        <CinematicSubtitleOverlay subtitle={introUI.subtitle} />
+      )}
 
-      {/* Step 1: Romantic Italian Multiple-Choice Christmas Quiz Gate */}
-      {openingStage === 'quiz' && <ChristmasQuizGate onComplete={handleQuizComplete} />}
+      {/* Step 1: Ultra-Lightweight Romantic Italian Multiple-Choice Quiz Gate (60fps, zero 3D/WASM overhead!) */}
+      {openingStage === 'quiz' && (
+        <ChristmasQuizGate
+          onComplete={handleQuizComplete}
+          onStepChange={setQuizStep}
+          videoBufferPct={videoPreload.pct}
+          videoReady={videoPreload.ready}
+        />
+      )}
 
-      {/* Step 2: Luxury Cinema Video Stage (/VideoPerChiara.mp4) -> "Inizia" launches 3D Intro! */}
-      {openingStage === 'video' && <ChristmasVideoStage onStartAnimation={handleStartIntro} />}
+      {/* Step 2: Persistent Video Stage (progressively preloads per quiz question -> plays instantly, then unmounts!) */}
+      {openingStage !== 'intro' && (
+        <ChristmasVideoStage
+          isVisible={openingStage === 'video'}
+          quizStep={quizStep}
+          onProgressUpdate={handleVideoProgress}
+          onStartAnimation={handleStartIntro}
+        />
+      )}
 
       {/* Discrete Cinema Skip Pill ("Salta intro ->") — performs smooth 0.65s handoff blend */}
       {openingStage === 'intro' && introUI.mode === 'playing' && (
@@ -532,27 +564,29 @@ export const App: React.FC = () => {
         </button>
       )}
 
-      {/* Main Interactive UI & Webcam Preview (fades in smoothly during the final 0.9s of Shot 5) */}
-      <div
-        aria-hidden={!isUiInteractive}
-        style={{
-          opacity: introUI.uiAlpha,
-          visibility: isUiInteractive ? 'visible' : 'hidden',
-        }}
-      >
-        <HandTrackingWebcam
-          onGesture={handleGestureUpdate}
-        />
+      {/* Lazy-Mount MediaPipe Hand Tracking & Controls ONLY after entering the 3D Intro! */}
+      {openingStage === 'intro' && (
+        <div
+          aria-hidden={!isUiInteractive}
+          style={{
+            opacity: introUI.uiAlpha,
+            visibility: isUiInteractive ? 'visible' : 'hidden',
+          }}
+        >
+          <HandTrackingWebcam
+            onGesture={handleGestureUpdate}
+          />
 
-        {/* Floating Controls Overlay */}
-        <ControlsPanel
-          settings={settings}
-          onUpdateSettings={setSettings}
-          portraitStatus={portraitStatus}
-          canvasRef={canvasRef}
-          onToggleAudio={handleToggleAudio}
-        />
-      </div>
+          {/* Floating Controls Overlay */}
+          <ControlsPanel
+            settings={settings}
+            onUpdateSettings={setSettings}
+            portraitStatus={portraitStatus}
+            canvasRef={canvasRef}
+            onToggleAudio={handleToggleAudio}
+          />
+        </div>
+      )}
 
       {/* Fullscreen Photo Lightbox & Secret Gift Unboxing Modal */}
       <PhotoLightbox

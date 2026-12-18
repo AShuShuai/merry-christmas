@@ -3,33 +3,163 @@ import { Sparkles, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { chimeAudio } from '../utils/audio';
 
 interface Props {
+  /** When false, stays silently mounted to progressively preload /VideoPerChiara.mp4 per quiz step */
+  isVisible: boolean;
+  /** Current quiz progress step (0..4): unlocks progressively larger preload chunks per question */
+  quizStep: number;
+  onProgressUpdate?: (pct: number, ready: boolean) => void;
   onStartAnimation: () => void;
 }
 
+const VIDEO_URL = '/VideoPerChiara.mp4';
+
 /**
- * Luxury Starry-Night Cinema Stage playing /VideoPerChiara.mp4 right after Chiara completes the quiz.
- * Once the video ends (or whenever she is ready), reveals the glowing golden "Inizia" button
- * that launches the 3D Cinematic Christmas Intro & Interactive Tree.
+ * Progressive HTTP Range byte windows prefetched gently into the browser cache across Quiz Steps:
+ * - Step 0 (Q1): 0 -> 6 MB   (~20% target)
+ * - Step 1 (Q2): 6 -> 16 MB  (~45% target)
+ * - Step 2 (Q3): 16 -> 30 MB (~72% target)
+ * - Step 3 (Q4): 30 -> 48 MB (~92% target)
+ * - Step 4 (Unlocked): 48 -> 68 MB + full browser auto-buffering (100% instant playback!)
  */
-export const ChristmasVideoStage = React.memo<Props>(({ onStartAnimation }) => {
+const STAGED_BYTE_CHUNKS: Array<{ start: number; end: number }> = [
+  { start: 0, end: 6 * 1024 * 1024 - 1 },
+  { start: 6 * 1024 * 1024, end: 16 * 1024 * 1024 - 1 },
+  { start: 16 * 1024 * 1024, end: 30 * 1024 * 1024 - 1 },
+  { start: 30 * 1024 * 1024, end: 48 * 1024 * 1024 - 1 },
+  { start: 48 * 1024 * 1024, end: 68 * 1024 * 1024 - 1 },
+];
+
+/**
+ * Persistent Cinema Video Stage with Staged Progressive Preloading across the Quiz.
+ * Keeps ONE <video> DOM node so when Chiara finishes the quiz, playback starts at 0ms with zero re-buffering!
+ */
+export const ChristmasVideoStage = React.memo<Props>(({
+  isVisible,
+  quizStep,
+  onProgressUpdate,
+  onStartAnimation,
+}) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const fetchedChunksRef = useRef<Set<number>>(new Set());
+  const chunkPctRef = useRef<number>(0);
+  const mediaPctRef = useRef<number>(0);
+  const canPlayRef = useRef<boolean>(false);
+
   const [isEnded, setIsEnded] = useState(false);
   const [needsTapToPlay, setNeedsTapToPlay] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isLaunching, setIsLaunching] = useState(false);
 
+  const emitProgress = useCallback(() => {
+    // Combine staged HTTP cache warming + actual HTMLMediaElement buffered readiness
+    const combined = Math.min(
+      100,
+      Math.max(chunkPctRef.current, mediaPctRef.current)
+    );
+    const isReady = canPlayRef.current && combined >= 75;
+    onProgressUpdate?.(isReady ? 100 : combined, isReady);
+  }, [onProgressUpdate]);
+
+  // 1. Progressive staged Range prefetch tied to quizStep (0 -> 4): warms browser disk cache gently!
+  useEffect(() => {
+    const maxChunkIdx = Math.min(STAGED_BYTE_CHUNKS.length - 1, Math.max(0, quizStep));
+    const controllers: AbortController[] = [];
+
+    const prefetchChunk = async (idx: number) => {
+      if (fetchedChunksRef.current.has(idx)) return;
+      fetchedChunksRef.current.add(idx);
+      const { start, end } = STAGED_BYTE_CHUNKS[idx];
+      const ctrl = new AbortController();
+      controllers.push(ctrl);
+      try {
+        const res = await fetch(VIDEO_URL, {
+          headers: { Range: `bytes=${start}-${end}` },
+          cache: 'force-cache',
+          signal: ctrl.signal,
+        });
+        if (!res.ok) return;
+        // Consume stream quietly without retaining large buffers in JS RAM
+        const reader = res.body?.getReader();
+        if (reader) {
+          while (true) {
+            const { done } = await reader.read();
+            if (done) break;
+          }
+        }
+        const completedCount = fetchedChunksRef.current.size;
+        chunkPctRef.current = Math.min(96, Math.round((completedCount / STAGED_BYTE_CHUNKS.length) * 96));
+        emitProgress();
+      } catch {
+        // Ignore aborts or non-Range hosts cleanly; native <video> handles streaming regardless
+      }
+    };
+
+    for (let i = 0; i <= maxChunkIdx; i++) {
+      void prefetchChunk(i);
+    }
+
+    return () => {
+      controllers.forEach((c) => c.abort());
+    };
+  }, [quizStep, emitProgress]);
+
+  // 2. Track real HTML5 <video> buffer & readiness events
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+
+    const updateMediaBuffer = () => {
+      if (v.readyState >= 3) {
+        canPlayRef.current = true;
+      }
+      if (v.buffered.length > 0 && Number.isFinite(v.duration) && v.duration > 0) {
+        const bufferedEnd = v.buffered.end(v.buffered.length - 1);
+        // Treat first 35 seconds (or 40% of video) buffered as 100% instant-start readiness!
+        const targetWarmSec = Math.min(v.duration * 0.45, 35);
+        mediaPctRef.current = Math.min(100, Math.round((bufferedEnd / Math.max(1, targetWarmSec)) * 100));
+      } else if (v.readyState >= 1) {
+        mediaPctRef.current = Math.max(mediaPctRef.current, 15);
+      }
+      emitProgress();
+    };
+
+    const handleCanPlayThrough = () => {
+      canPlayRef.current = true;
+      mediaPctRef.current = 100;
+      emitProgress();
+    };
+
+    v.addEventListener('loadedmetadata', updateMediaBuffer);
+    v.addEventListener('progress', updateMediaBuffer);
+    v.addEventListener('canplay', updateMediaBuffer);
+    v.addEventListener('canplaythrough', handleCanPlayThrough);
+    updateMediaBuffer();
+
+    return () => {
+      v.removeEventListener('loadedmetadata', updateMediaBuffer);
+      v.removeEventListener('progress', updateMediaBuffer);
+      v.removeEventListener('canplay', updateMediaBuffer);
+      v.removeEventListener('canplaythrough', handleCanPlayThrough);
+    };
+  }, [emitProgress]);
+
+  // 3. The instant isVisible flips true, start playing the ALREADY-BUFFERED <video> immediately!
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (!isVisible) {
+      if (!v.paused) v.pause();
+      return;
+    }
+    setIsEnded(false);
     v.currentTime = 0;
     const playPromise = v.play();
     if (playPromise !== undefined) {
       playPromise.catch(() => {
-        // Fallback if browser policy still blocks unmuted autoplay
         setNeedsTapToPlay(true);
       });
     }
-  }, []);
+  }, [isVisible]);
 
   const handleManualPlay = useCallback(() => {
     const v = videoRef.current;
@@ -66,100 +196,119 @@ export const ChristmasVideoStage = React.memo<Props>(({ onStartAnimation }) => {
     chimeAudio.unlock();
     window.setTimeout(() => {
       onStartAnimation();
-    }, 320);
+    }, 280);
   }, [isLaunching, onStartAnimation]);
 
   return (
     <div
-      className={`fixed inset-0 z-[68] flex flex-col items-center justify-center bg-[#02050d]/95 px-4 py-5 backdrop-blur-xl transition-opacity duration-500 ${
-        isLaunching ? 'opacity-0 pointer-events-none' : 'opacity-100 animate-fade-in'
-      }`}
+      aria-hidden={!isVisible}
+      className={
+        isVisible
+          ? `fixed inset-0 z-[68] flex flex-col items-center justify-center bg-[#02050d] px-4 py-5 transition-opacity duration-400 ${
+              isLaunching ? 'opacity-0 pointer-events-none' : 'opacity-100 animate-fade-in'
+            }`
+          : 'fixed -left-[9999px] -top-[9999px] h-px w-px overflow-hidden opacity-0 pointer-events-none'
+      }
     >
-      {/* Subtle warm golden pulsing celestial backdrop aura */}
-      <div
-        aria-hidden="true"
-        className="animate-quiz-aura pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 48%, rgba(251, 191, 36, 0.16) 0%, rgba(12, 20, 42, 0.35) 45%, rgba(2, 5, 13, 0.96) 100%)',
-        }}
-      />
-
-      {/* Twinkling ambient gold stars around the cinema frame */}
-      {[
-        { left: '6%', top: '16%', size: 4, delay: '0s', dur: '3.1s' },
-        { left: '93%', top: '18%', size: 4.5, delay: '0.8s', dur: '2.9s' },
-        { left: '8%', top: '82%', size: 3.5, delay: '1.2s', dur: '3.5s' },
-        { left: '91%', top: '80%', size: 4, delay: '0.4s', dur: '3.2s' },
-      ].map((st, i) => (
-        <span
-          key={i}
-          aria-hidden="true"
-          className="animate-christmas-star pointer-events-none absolute rounded-full bg-amber-200 shadow-[0_0_12px_rgba(253,224,138,0.85)]"
-          style={{
-            left: st.left,
-            top: st.top,
-            width: st.size,
-            height: st.size,
-            animationDelay: st.delay,
-            animationDuration: st.dur,
-          }}
-        />
-      ))}
-
-      {/* Minimalist Top Cinema Header */}
-      <div className="animate-quiz-option relative z-10 mb-4 flex w-full max-w-5xl items-center justify-between px-1">
-        <div className="flex items-center gap-2 text-amber-200/85">
-          <Sparkles size={14} className="animate-spin-slow text-amber-300" />
-          <span
-            className="text-[11px] sm:text-xs uppercase tracking-[0.28em]"
-            style={{ fontFamily: '"Cinzel", Georgia, serif' }}
-          >
-            Un Pensiero Per Te · Chiara
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {!isEnded && (
-            <button
-              type="button"
-              onClick={handleToggleMute}
-              aria-label={isMuted ? 'Attiva audio video' : 'Disattiva audio video'}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/75 backdrop-blur-md transition-all hover:border-amber-200/50 hover:text-amber-100"
-            >
-              {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleLaunchAnimation}
-            className="rounded-full border border-white/20 bg-black/45 px-3.5 py-1.5 text-[11px] font-medium tracking-wide text-white/75 backdrop-blur-md transition-all duration-300 hover:border-amber-200/60 hover:bg-black/70 hover:text-amber-100"
-          >
-            Inizia animazione →
-          </button>
-        </div>
-      </div>
-
-      {/* Luxury Framed Cinema Video Container */}
-      <div className="animate-video-enter relative z-10 flex w-full max-w-5xl flex-col items-center">
-        <div className="animate-golden-breath relative overflow-hidden rounded-2xl sm:rounded-3xl border border-amber-200/35 bg-black">
-          <video
-            ref={videoRef}
-            src="/VideoPerChiara.mp4"
-            playsInline
-            preload="auto"
-            controls={!isEnded && !needsTapToPlay}
-            onEnded={() => setIsEnded(true)}
-            className="block max-h-[75vh] max-w-[92vw] w-auto object-contain bg-black"
+      {isVisible && (
+        <>
+          {/* Subtle warm golden pulsing celestial backdrop aura */}
+          <div
+            aria-hidden="true"
+            className="animate-quiz-aura pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 48%, rgba(251, 191, 36, 0.16) 0%, rgba(12, 20, 42, 0.35) 45%, rgba(2, 5, 13, 0.98) 100%)',
+            }}
           />
 
-          {/* Tap-to-play fallback overlay (only shown if browser blocks autoplay) */}
-          {needsTapToPlay && !isEnded && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/55 backdrop-blur-[2px]">
+          {/* Twinkling ambient gold stars around the cinema frame */}
+          {[
+            { left: '6%', top: '16%', size: 4, delay: '0s', dur: '3.1s' },
+            { left: '93%', top: '18%', size: 4.5, delay: '0.8s', dur: '2.9s' },
+            { left: '8%', top: '82%', size: 3.5, delay: '1.2s', dur: '3.5s' },
+            { left: '91%', top: '80%', size: 4, delay: '0.4s', dur: '3.2s' },
+          ].map((st, i) => (
+            <span
+              key={i}
+              aria-hidden="true"
+              className="animate-christmas-star pointer-events-none absolute rounded-full bg-amber-200 shadow-[0_0_12px_rgba(253,224,138,0.85)]"
+              style={{
+                left: st.left,
+                top: st.top,
+                width: st.size,
+                height: st.size,
+                animationDelay: st.delay,
+                animationDuration: st.dur,
+              }}
+            />
+          ))}
+
+          {/* Minimalist Top Cinema Header */}
+          <div className="animate-quiz-option relative z-10 mb-4 flex w-full max-w-5xl items-center justify-between px-1">
+            <div className="flex items-center gap-2 text-amber-200/85">
+              <Sparkles size={14} className="animate-spin-slow text-amber-300" />
+              <span
+                className="text-[11px] sm:text-xs uppercase tracking-[0.28em]"
+                style={{ fontFamily: '"Cinzel", Georgia, serif' }}
+              >
+                Un Pensiero Per Te · Chiara
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {!isEnded && (
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  aria-label={isMuted ? 'Attiva audio video' : 'Disattiva audio video'}
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/75 transition-all hover:border-amber-200/50 hover:text-amber-100"
+                >
+                  {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleLaunchAnimation}
+                className="rounded-full border border-white/20 bg-black/55 px-3.5 py-1.5 text-[11px] font-medium tracking-wide text-white/75 transition-all duration-300 hover:border-amber-200/60 hover:bg-black/80 hover:text-amber-100"
+              >
+                Inizia animazione →
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Persistent Single <video> Element (preloads during Quiz -> plays instantly on Video stage!) */}
+      <div className={isVisible ? 'animate-video-enter relative z-10 flex w-full max-w-5xl flex-col items-center' : ''}>
+        <div
+          className={
+            isVisible
+              ? 'animate-golden-breath relative overflow-hidden rounded-2xl sm:rounded-3xl border border-amber-200/35 bg-black'
+              : ''
+          }
+        >
+          <video
+            ref={videoRef}
+            src={VIDEO_URL}
+            playsInline
+            preload={quizStep >= 1 || isVisible ? 'auto' : 'metadata'}
+            controls={isVisible && !isEnded && !needsTapToPlay}
+            onEnded={() => setIsEnded(true)}
+            className={
+              isVisible
+                ? 'block max-h-[75vh] max-w-[92vw] w-auto object-contain bg-black'
+                : 'h-px w-px'
+            }
+          />
+
+          {/* Tap-to-play fallback overlay */}
+          {isVisible && needsTapToPlay && !isEnded && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60">
               <button
                 type="button"
                 onClick={handleManualPlay}
-                className="group flex h-20 w-20 items-center justify-center rounded-full border border-amber-200/70 bg-amber-300/20 text-amber-50 shadow-[0_0_40px_rgba(251,191,36,0.4)] backdrop-blur-md transition-all duration-300 hover:scale-105 hover:bg-amber-300/35"
+                className="group flex h-20 w-20 items-center justify-center rounded-full border border-amber-200/70 bg-amber-300/20 text-amber-50 shadow-[0_0_40px_rgba(251,191,36,0.4)] transition-all duration-300 hover:scale-105 hover:bg-amber-300/35"
                 aria-label="Riproduci il video"
               >
                 <Play size={30} className="ml-1 fill-amber-100 text-amber-100" />
@@ -170,9 +319,9 @@ export const ChristmasVideoStage = React.memo<Props>(({ onStartAnimation }) => {
             </div>
           )}
 
-          {/* Golden Post-Video Curtain Overlay with "Inizia" Button to Launch the 3D Animation! */}
-          {isEnded && (
-            <div className="animate-fade-in absolute inset-0 flex flex-col items-center justify-center bg-[#040814]/84 px-6 text-center backdrop-blur-md">
+          {/* Golden Post-Video Curtain Overlay with "Inizia" Button */}
+          {isVisible && isEnded && (
+            <div className="animate-fade-in absolute inset-0 flex flex-col items-center justify-center bg-[#040814]/88 px-6 text-center">
               <div
                 className="mb-4 h-[1px] w-32 opacity-0"
                 style={{
@@ -201,7 +350,7 @@ export const ChristmasVideoStage = React.memo<Props>(({ onStartAnimation }) => {
                 type="button"
                 onClick={handleLaunchAnimation}
                 style={{ fontFamily: '"Cinzel", Georgia, serif', animationDelay: '0.32s' }}
-                className="animate-quiz-option group relative inline-flex items-center gap-3 overflow-hidden rounded-full border border-amber-200/75 bg-gradient-to-r from-amber-400/25 via-amber-300/40 to-amber-400/25 px-9 py-3.5 text-sm font-semibold uppercase tracking-[0.24em] text-white shadow-[0_0_40px_rgba(251,191,36,0.35)] backdrop-blur-md transition-all duration-400 hover:-translate-y-0.5 hover:scale-105 hover:border-amber-100 hover:shadow-[0_0_56px_rgba(251,191,36,0.58)] active:scale-95"
+                className="animate-quiz-option group relative inline-flex items-center gap-3 overflow-hidden rounded-full border border-amber-200/75 bg-gradient-to-r from-amber-400/25 via-amber-300/40 to-amber-400/25 px-9 py-3.5 text-sm font-semibold uppercase tracking-[0.24em] text-white shadow-[0_0_40px_rgba(251,191,36,0.35)] transition-all duration-300 hover:-translate-y-0.5 hover:scale-105 hover:border-amber-100 hover:shadow-[0_0_56px_rgba(251,191,36,0.58)] active:scale-95"
               >
                 <span
                   aria-hidden="true"

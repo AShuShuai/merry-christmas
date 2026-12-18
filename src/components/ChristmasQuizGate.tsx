@@ -4,6 +4,9 @@ import { chimeAudio } from '../utils/audio';
 
 interface Props {
   onComplete: () => void;
+  onStepChange?: (step: number) => void;
+  videoBufferPct?: number;
+  videoReady?: boolean;
 }
 
 const MONTHS_IT = [
@@ -88,7 +91,12 @@ const CELEBRATION_SPARKS = Array.from({ length: 14 }, (_, idx) => {
   };
 });
 
-export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
+export const ChristmasQuizGate = React.memo<Props>(({
+  onComplete,
+  onStepChange,
+  videoBufferPct = 0,
+  videoReady = false,
+}) => {
   const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
   const [selectedDay, setSelectedDay] = useState<number>(1);
   const [selectedMonth, setSelectedMonth] = useState<number>(1);
@@ -106,6 +114,10 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
   const [isLeaving, setIsLeaving] = useState<boolean>(false);
 
   const advanceTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    onStepChange?.(finalReply ? 4 : step);
+  }, [step, finalReply, onStepChange]);
 
   useEffect(() => {
     if (!openPicker) return;
@@ -224,7 +236,7 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
 
   return (
     <div
-      className={`fixed inset-0 z-[68] flex items-center justify-center px-4 py-6 bg-[#02050d]/55 backdrop-blur-[3px] transition-all duration-400 ${
+      className={`fixed inset-0 z-[68] flex items-center justify-center px-4 py-6 bg-[#02050d] transition-all duration-300 ${
         isLeaving ? 'opacity-0 scale-105 pointer-events-none' : 'opacity-100 animate-fade-in'
       }`}
     >
@@ -234,7 +246,7 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
         className="animate-quiz-aura pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(circle at 50% 42%, rgba(251, 191, 36, 0.14) 0%, rgba(15, 23, 42, 0.25) 42%, rgba(2, 5, 13, 0.72) 100%)',
+            'radial-gradient(circle at 50% 42%, rgba(251, 191, 36, 0.14) 0%, rgba(12, 20, 42, 0.42) 45%, rgba(2, 5, 13, 0.98) 100%)',
         }}
       />
 
@@ -243,7 +255,7 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
         <span
           key={idx}
           aria-hidden="true"
-          className="animate-christmas-star pointer-events-none absolute rounded-full bg-amber-200 shadow-[0_0_12px_rgba(253,224,138,0.9)]"
+          className="animate-christmas-star pointer-events-none absolute rounded-full bg-amber-200 shadow-[0_0_10px_rgba(253,224,138,0.85)]"
           style={{
             left: st.left,
             top: st.top,
@@ -255,9 +267,9 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
         />
       ))}
 
-      {/* Luxury Starry-Night Velvet & Gold Quiz Card */}
+      {/* Luxury Starry-Night Velvet & Gold Quiz Card (lightweight solid-tinted surface -> locked 60fps!) */}
       <div className={isShaking ? 'animate-quiz-shake w-full max-w-[520px]' : 'animate-quiz-float w-full max-w-[520px]'}>
-        <div className="animate-golden-breath relative w-full rounded-3xl border border-amber-200/30 bg-[#070d1e]/88 p-6 sm:p-9 text-center backdrop-blur-2xl transition-all duration-300">
+        <div className="animate-golden-breath relative w-full rounded-3xl border border-amber-200/30 bg-[#070e20]/95 p-6 sm:p-9 text-center transition-all duration-300">
           {/* Golden Celebration Sparkle Burst on Every Correct Answer! */}
           {burstSeq > 0 && (
             <div
@@ -755,6 +767,20 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
               )}
             </div>
           )}
+
+          {/* Discreet Staged Video Preload Progress Indicator (preloads incrementally per quiz question!) */}
+          <div className="mt-6 flex flex-col items-center gap-1.5 border-t border-white/[0.07] pt-4">
+            <div className="flex w-full items-center justify-between text-[10px] tracking-[0.18em] uppercase text-amber-200/60">
+              <span>{videoReady ? 'Sorpresa pronta ✨' : 'Caricamento sorpresa in corso…'}</span>
+              <span className="font-mono text-amber-200/80">{Math.round(videoBufferPct)}%</span>
+            </div>
+            <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-300/70 via-amber-200 to-emerald-300/90 transition-all duration-500"
+                style={{ width: `${Math.max(4, Math.min(100, videoBufferPct))}%` }}
+              />
+            </div>
+          </div>
         </div>
         </div>
       </div>
