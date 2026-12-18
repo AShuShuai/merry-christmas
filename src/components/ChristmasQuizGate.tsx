@@ -298,69 +298,71 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
                 </h1>
               </div>
 
-              <div ref={pickerContainerRef} className="relative grid grid-cols-3 gap-2.5 sm:gap-3 text-left">
-                {/* Custom Luxury Giorno Picker */}
-                <div className="flex flex-col gap-1.5">
-                  <span className="pl-1 text-[10px] uppercase tracking-[0.22em] text-amber-200/65">
-                    Giorno
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setOpenPicker((prev) => (prev === 'day' ? null : 'day'))}
-                    className={`flex h-[46px] w-full items-center justify-between rounded-xl border px-3.5 text-sm font-semibold text-amber-50 transition-all ${
-                      openPicker === 'day'
-                        ? 'border-amber-300 bg-amber-300/15 shadow-[0_0_20px_rgba(251,191,36,0.25)]'
-                        : 'border-amber-200/25 bg-white/[0.06] hover:border-amber-200/55 hover:bg-white/[0.1]'
-                    }`}
-                  >
-                    <span className="mx-auto pl-2">{selectedDay}</span>
-                    <ChevronDown
-                      size={15}
-                      className={`shrink-0 text-amber-200/75 transition-transform duration-200 ${
-                        openPicker === 'day' ? 'rotate-180 text-amber-200' : ''
+              <div ref={pickerContainerRef} className="space-y-3 text-left">
+                <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+                  {/* Custom Luxury Giorno Picker */}
+                  <div className="flex flex-col gap-1.5">
+                    <span className="pl-1 text-[10px] uppercase tracking-[0.22em] text-amber-200/65">
+                      Giorno
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setOpenPicker((prev) => (prev === 'day' ? null : 'day'))}
+                      className={`flex h-[46px] w-full items-center justify-between rounded-xl border px-3.5 text-sm font-semibold text-amber-50 transition-all ${
+                        openPicker === 'day'
+                          ? 'border-amber-300 bg-amber-300/15 shadow-[0_0_20px_rgba(251,191,36,0.25)]'
+                          : 'border-amber-200/25 bg-white/[0.06] hover:border-amber-200/55 hover:bg-white/[0.1]'
                       }`}
-                    />
-                  </button>
-                </div>
+                    >
+                      <span className="mx-auto pl-2">{selectedDay}</span>
+                      <ChevronDown
+                        size={15}
+                        className={`shrink-0 text-amber-200/75 transition-transform duration-200 ${
+                          openPicker === 'day' ? 'rotate-180 text-amber-200' : ''
+                        }`}
+                      />
+                    </button>
+                  </div>
 
-                {/* Custom Luxury Mese Picker */}
-                <div className="flex flex-col gap-1.5">
-                  <span className="pl-1 text-[10px] uppercase tracking-[0.22em] text-amber-200/65">
-                    Mese
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setOpenPicker((prev) => (prev === 'month' ? null : 'month'))}
-                    className={`flex h-[46px] w-full items-center justify-between rounded-xl border px-3 text-sm font-semibold text-amber-50 transition-all ${
-                      openPicker === 'month'
-                        ? 'border-amber-300 bg-amber-300/15 shadow-[0_0_20px_rgba(251,191,36,0.25)]'
-                        : 'border-amber-200/25 bg-white/[0.06] hover:border-amber-200/55 hover:bg-white/[0.1]'
-                    }`}
-                  >
-                    <span className="mx-auto truncate pl-1">{selectedMonthLabel}</span>
-                    <ChevronDown
-                      size={15}
-                      className={`shrink-0 text-amber-200/75 transition-transform duration-200 ${
-                        openPicker === 'month' ? 'rotate-180 text-amber-200' : ''
+                  {/* Custom Luxury Mese Picker */}
+                  <div className="flex flex-col gap-1.5">
+                    <span className="pl-1 text-[10px] uppercase tracking-[0.22em] text-amber-200/65">
+                      Mese
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setOpenPicker((prev) => (prev === 'month' ? null : 'month'))}
+                      className={`flex h-[46px] w-full items-center justify-between rounded-xl border px-3 text-sm font-semibold text-amber-50 transition-all ${
+                        openPicker === 'month'
+                          ? 'border-amber-300 bg-amber-300/15 shadow-[0_0_20px_rgba(251,191,36,0.25)]'
+                          : 'border-amber-200/25 bg-white/[0.06] hover:border-amber-200/55 hover:bg-white/[0.1]'
                       }`}
-                    />
-                  </button>
-                </div>
+                    >
+                      <span className="mx-auto truncate pl-1">{selectedMonthLabel}</span>
+                      <ChevronDown
+                        size={15}
+                        className={`shrink-0 text-amber-200/75 transition-transform duration-200 ${
+                          openPicker === 'month' ? 'rotate-180 text-amber-200' : ''
+                        }`}
+                      />
+                    </button>
+                  </div>
 
-                {/* Anno fisso 2026 */}
-                <div className="flex flex-col gap-1.5">
-                  <span className="pl-1 text-[10px] uppercase tracking-[0.22em] text-amber-200/65">
-                    Anno
-                  </span>
-                  <div className="flex h-[46px] items-center justify-center gap-1.5 rounded-xl border border-amber-300/35 bg-amber-300/[0.09] px-3 text-sm font-bold tracking-wider text-amber-200">
-                    <span>2026</span>
-                    <Lock size={12} className="text-amber-300/80" />
+                  {/* Anno fisso 2026 */}
+                  <div className="flex flex-col gap-1.5">
+                    <span className="pl-1 text-[10px] uppercase tracking-[0.22em] text-amber-200/65">
+                      Anno
+                    </span>
+                    <div className="flex h-[46px] items-center justify-center gap-1.5 rounded-xl border border-amber-300/35 bg-amber-300/[0.09] px-3 text-sm font-bold tracking-wider text-amber-200">
+                      <span>2026</span>
+                      <Lock size={12} className="text-amber-300/80" />
+                    </div>
                   </div>
                 </div>
 
-                {/* Custom Popover: Luxury Mini-Calendar Day Grid (1..31, zero native scrollbar!) */}
+                {/* Inline Expanding Luxury Mini-Calendar Day Grid (1..31, ZERO overlap!) */}
                 {openPicker === 'day' && (
-                  <div className="animate-scale-up absolute left-0 right-0 top-[calc(100%+10px)] z-30 rounded-2xl border border-amber-200/35 bg-[#081024]/96 p-3.5 shadow-[0_20px_60px_rgba(0,0,0,0.85),0_0_32px_rgba(251,191,36,0.16)] backdrop-blur-2xl">
+                  <div className="animate-scale-up rounded-2xl border border-amber-200/30 bg-[#081024] p-3.5 shadow-[0_12px_36px_rgba(0,0,0,0.65),0_0_24px_rgba(251,191,36,0.12)]">
                     <div className="mb-2.5 flex items-center justify-between px-1">
                       <span
                         className="text-[10px] uppercase tracking-[0.26em] text-amber-200/75"
@@ -387,7 +389,7 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
                             className={`flex h-9 items-center justify-center rounded-xl border text-xs font-semibold transition-all duration-150 ${
                               active
                                 ? 'border-amber-300 bg-gradient-to-b from-amber-300/35 to-amber-400/20 text-white shadow-[0_0_14px_rgba(251,191,36,0.4)]'
-                                : 'border-white/5 bg-white/[0.03] text-amber-50/80 hover:border-amber-200/50 hover:bg-amber-200/15 hover:text-white'
+                                : 'border-white/5 bg-white/[0.04] text-amber-50/85 hover:border-amber-200/50 hover:bg-amber-200/15 hover:text-white'
                             }`}
                           >
                             {d}
@@ -398,9 +400,9 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
                   </div>
                 )}
 
-                {/* Custom Popover: Luxury 3x4 Italian Months Grid (all 12 months at a glance!) */}
+                {/* Inline Expanding Luxury 3x4 Italian Months Grid (ZERO overlap!) */}
                 {openPicker === 'month' && (
-                  <div className="animate-scale-up absolute left-0 right-0 top-[calc(100%+10px)] z-30 rounded-2xl border border-amber-200/35 bg-[#081024]/96 p-3.5 shadow-[0_20px_60px_rgba(0,0,0,0.85),0_0_32px_rgba(251,191,36,0.16)] backdrop-blur-2xl">
+                  <div className="animate-scale-up rounded-2xl border border-amber-200/30 bg-[#081024] p-3.5 shadow-[0_12px_36px_rgba(0,0,0,0.65),0_0_24px_rgba(251,191,36,0.12)]">
                     <div className="mb-2.5 flex items-center justify-between px-1">
                       <span
                         className="text-[10px] uppercase tracking-[0.26em] text-amber-200/75"
@@ -425,7 +427,7 @@ export const ChristmasQuizGate = React.memo<Props>(({ onComplete }) => {
                             className={`flex h-10 items-center justify-center rounded-xl border px-2 text-xs font-semibold transition-all duration-150 ${
                               active
                                 ? 'border-amber-300 bg-gradient-to-b from-amber-300/35 to-amber-400/20 text-white shadow-[0_0_14px_rgba(251,191,36,0.4)]'
-                                : 'border-white/5 bg-white/[0.03] text-amber-50/80 hover:border-amber-200/50 hover:bg-amber-200/15 hover:text-white'
+                                : 'border-white/5 bg-white/[0.04] text-amber-50/85 hover:border-amber-200/50 hover:bg-amber-200/15 hover:text-white'
                             }`}
                           >
                             {m.label}
