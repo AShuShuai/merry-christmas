@@ -14,19 +14,20 @@ interface Props {
 const VIDEO_URL = '/VideoPerChiara.mp4';
 
 /**
- * Progressive HTTP Range byte windows prefetched gently into the browser cache across Quiz Steps:
- * - Step 0 (Q1): 0 -> 6 MB   (~20% target)
- * - Step 1 (Q2): 6 -> 16 MB  (~45% target)
- * - Step 2 (Q3): 16 -> 30 MB (~72% target)
- * - Step 3 (Q4): 30 -> 48 MB (~92% target)
- * - Step 4 (Unlocked): 48 -> 68 MB + full browser auto-buffering (100% instant playback!)
+ * Progressive HTTP Range byte windows prefetched gently into the browser cache across Quiz Steps
+ * (calibrated to the web-optimized ~45 MB /VideoPerChiara.mp4):
+ * - Step 0 (Q1): 0 -> 6 MB   (~13%)
+ * - Step 1 (Q2): 6 -> 14 MB  (~31%)
+ * - Step 2 (Q3): 14 -> 24 MB (~53%)
+ * - Step 3 (Q4): 24 -> 35 MB (~78%)
+ * - Step 4 (Unlocked): 35 -> 45 MB + full browser auto-buffering (100% instant playback!)
  */
 const STAGED_BYTE_CHUNKS: Array<{ start: number; end: number }> = [
   { start: 0, end: 6 * 1024 * 1024 - 1 },
-  { start: 6 * 1024 * 1024, end: 16 * 1024 * 1024 - 1 },
-  { start: 16 * 1024 * 1024, end: 30 * 1024 * 1024 - 1 },
-  { start: 30 * 1024 * 1024, end: 48 * 1024 * 1024 - 1 },
-  { start: 48 * 1024 * 1024, end: 68 * 1024 * 1024 - 1 },
+  { start: 6 * 1024 * 1024, end: 14 * 1024 * 1024 - 1 },
+  { start: 14 * 1024 * 1024, end: 24 * 1024 * 1024 - 1 },
+  { start: 24 * 1024 * 1024, end: 35 * 1024 * 1024 - 1 },
+  { start: 35 * 1024 * 1024, end: 45 * 1024 * 1024 - 1 },
 ];
 
 /**

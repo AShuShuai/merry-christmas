@@ -60,4 +60,3 @@ Thumbs.db
 .env.test.local
 .env.production.local
 *.local
-public/VideoPerChiara.mp4
