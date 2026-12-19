@@ -28,9 +28,9 @@ interface PlacedLoveWord {
 const CHIARA_TITLE = 'Chiara Stabile';
 
 const MULTILINGUAL_POOL: LovePhraseSource[] = [
-  { id: 'zh-1', text: '我爱你', isChinese: true, weight: 1.32 },
-  { id: 'zh-2', text: '我爱你', isChinese: true, weight: 1.16 },
-  { id: 'zh-3', text: '我爱你', isChinese: true, weight: 0.95 },
+  { id: 'zh', text: '我爱你', isChinese: true, weight: 1.32 },
+  { id: 'is', text: 'Ég elska þig', weight: 1.0 },
+  { id: 'uk', text: 'Я тебе кохаю', weight: 0.98 },
   { id: 'en', text: 'I love you', weight: 1.14 },
   { id: 'fr', text: "Je t'aime", weight: 1.2 },
   { id: 'es', text: 'Te amo', weight: 1.16 },
