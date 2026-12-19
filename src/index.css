@@ -779,8 +779,11 @@ body,
   0% {
     transform: translateZ(6px) rotateX(0deg);
   }
+  45% {
+    transform: translateZ(0px) rotateX(-86deg);
+  }
   100% {
-    transform: translateZ(-4px) rotateX(170deg);
+    transform: translateZ(-18px) rotateX(-170deg);
   }
 }
 
