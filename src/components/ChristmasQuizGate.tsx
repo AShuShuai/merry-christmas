@@ -199,7 +199,7 @@ export const ChristmasQuizGate = React.memo<Props>(({
   const handleSelectFirstMove = (option: (typeof FIRST_MOVE_OPTIONS)[number]) => {
     if (isAdvancing) return;
     if (option.correct) {
-      advanceToStep(3, 'Giusto! Il primo passo l’ha fatto Alex 😌✨', option.id);
+      advanceToStep(3, '', option.id);
     } else {
       triggerWrong(option.id);
     }
