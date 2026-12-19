@@ -760,6 +760,70 @@ body,
   box-shadow: 0 0 10px rgba(251, 191, 36, 0.75);
 }
 
+@keyframes letterSealBreak {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1.26);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.45) translateY(-10px);
+  }
+}
+
+@keyframes letterFlapOpen {
+  0% {
+    transform: rotateX(0deg);
+  }
+  100% {
+    transform: rotateX(168deg);
+  }
+}
+
+@keyframes letterCardRise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.98);
+  }
+  100% {
+    transform: translate3d(0, -68px, 24px) scale(1.03);
+  }
+}
+
+@keyframes letterStageExit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  62% {
+    opacity: 1;
+    transform: scale(1.015);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+
+.animate-letter-seal-break {
+  animation: letterSealBreak 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-letter-flap-open {
+  animation: letterFlapOpen 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+}
+
+.animate-letter-card-rise {
+  animation: letterCardRise 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.44s forwards;
+}
+
+.animate-letter-stage-exit {
+  animation: letterStageExit 1.72s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-out,
   .animate-scale-down,

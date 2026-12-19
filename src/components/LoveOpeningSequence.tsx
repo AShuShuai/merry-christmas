@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import { Heart } from 'lucide-react';
 import { chimeAudio } from '../utils/audio';
+import { ChristmasOpeningLetter } from './ChristmasOpeningLetter';
 
 interface Props {
   onComplete: () => void;
@@ -235,16 +235,16 @@ function buildOrganicScatteredLayout(vw: number, vh: number): PlacedLoveWord[] {
   return placedWords;
 }
 
-type TitlePhase = 'ready' | 'chiara-in' | 'chiara-out' | 'tiamo' | 'exit';
+type TitlePhase = 'ready' | 'opening' | 'chiara-in' | 'chiara-out' | 'tiamo' | 'exit';
 
 /**
- * Pure-black cinema opening title sequence played right before the Quiz:
- * 0. Minimalist pure-black "Apri" tap veil so browsers unlock "My Secret" (《我的秘密》) immediately.
- * 1. "Chiara Stabile" reveals cinematically letter-by-letter from left to right with a golden light sweep.
+ * Pure-black cinema opening sequence played right before the Quiz:
+ * 0. Luxury wax-sealed Christmas Letter ("Per Chiara") -> clicking breaks the seal, unlocks
+ *    "My Secret" (《我的秘密》), flips the 3D envelope flap, slides out the letter & melts to black.
+ * 1. "Chiara Stabile" reveals cinematically letter-by-letter from left to right with golden glint inside letters.
  * 2. Smoothly dissolves into a radiant central "Ti amo".
- * 3. Multilingual "Ti amo" phrases bloom gradually in an organic, casually scattered non-overlapping
- *    constellation covering every area of the dark background.
- * 4. Smoothly fades straight into the romantic Christmas Quiz right as the first verse begins (~10s).
+ * 3. 32 unique multilingual "Ti amo" phrases bloom organically across the dark background (zero overlap).
+ * 4. Smoothly fades straight into the romantic Christmas Quiz right as G.E.M. starts the first verse (~10s).
  */
 export const LoveOpeningSequence = React.memo<Props>(({ onComplete }) => {
   const [phase, setPhase] = useState<TitlePhase>('ready');
@@ -274,7 +274,7 @@ export const LoveOpeningSequence = React.memo<Props>(({ onComplete }) => {
     if (phase !== 'ready') return;
     chimeAudio.unlock();
     chimeAudio.startIntroBgm(1200);
-    setPhase('chiara-in');
+    setPhase('opening');
   }, [phase]);
 
   const hasStarted = phase !== 'ready';
@@ -288,13 +288,15 @@ export const LoveOpeningSequence = React.memo<Props>(({ onComplete }) => {
       return () => window.clearTimeout(quickTimer);
     }
 
-    // Calibrated so the Quiz opens right at ~9.8s as G.E.M. begins singing the first verse of 《我的秘密》!
-    const t1 = window.setTimeout(() => setPhase('chiara-out'), 2850);
-    const t2 = window.setTimeout(() => setPhase('tiamo'), 3700);
-    const t3 = window.setTimeout(() => setPhase('exit'), 9000);
-    const t4 = window.setTimeout(() => onComplete(), 9900);
+    // Calibrated directly against 《我的秘密》 (0:00-0:10 ethereal vocal intro -> 0:10 first verse on Quiz!)
+    const t0 = window.setTimeout(() => setPhase('chiara-in'), 1680);
+    const t1 = window.setTimeout(() => setPhase('chiara-out'), 4250);
+    const t2 = window.setTimeout(() => setPhase('tiamo'), 5050);
+    const t3 = window.setTimeout(() => setPhase('exit'), 9400);
+    const t4 = window.setTimeout(() => onComplete(), 10250);
 
     return () => {
+      window.clearTimeout(t0);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
       window.clearTimeout(t3);
@@ -302,6 +304,7 @@ export const LoveOpeningSequence = React.memo<Props>(({ onComplete }) => {
     };
   }, [hasStarted, onComplete]);
 
+  const showLetter = phase === 'ready' || phase === 'opening';
   const showChiara = phase === 'chiara-in' || phase === 'chiara-out';
   const showTiAmo = phase === 'tiamo' || phase === 'exit';
 
@@ -323,40 +326,12 @@ export const LoveOpeningSequence = React.memo<Props>(({ onComplete }) => {
         }}
       />
 
-      {/* PHASE 0: Minimalist Pure-Black Entry Button to unlock "My Secret" soundtrack + cinema reveal */}
-      {phase === 'ready' && (
-        <div
-          onClick={handleBeginExperience}
-          className="fixed inset-0 z-30 flex cursor-pointer flex-col items-center justify-center px-6 text-center animate-fade-in"
-        >
-          <p
-            className="mb-5 text-[11px] sm:text-xs uppercase tracking-[0.38em] text-amber-200/65"
-            style={{ fontFamily: '"Cinzel", Georgia, serif' }}
-          >
-            Un Pensiero Per Te
-          </p>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleBeginExperience();
-            }}
-            style={{ fontFamily: '"Cinzel", Georgia, serif' }}
-            className="group relative inline-flex items-center gap-3 overflow-hidden rounded-full border border-amber-200/55 bg-gradient-to-r from-amber-400/15 via-amber-300/25 to-amber-400/15 px-10 py-4 text-sm font-semibold uppercase tracking-[0.3em] text-amber-50 shadow-[0_0_40px_rgba(251,191,36,0.22)] transition-all duration-300 hover:scale-105 hover:border-amber-200/90 hover:shadow-[0_0_56px_rgba(251,191,36,0.45)] active:scale-95"
-          >
-            <span
-              aria-hidden="true"
-              className="animate-quiz-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-amber-100/35 to-transparent"
-            />
-            <Heart size={15} className="relative z-10 fill-amber-200/80 text-amber-200 transition-transform duration-300 group-hover:scale-110" />
-            <span className="relative z-10">Apri</span>
-          </button>
-
-          <p className="mt-5 text-[11px] tracking-[0.2em] text-white/35">
-            Attiva l&apos;audio per l&apos;esperienza completa
-          </p>
-        </div>
+      {/* PHASE 0: Luxury Wax-Sealed Christmas Letter ("Per Chiara") -> 3D flap open & card rise */}
+      {showLetter && (
+        <ChristmasOpeningLetter
+          isOpening={phase === 'opening'}
+          onOpen={handleBeginExperience}
+        />
       )}
 
       {/* PHASE 1: "Chiara Stabile" Cinema Title — Left-to-Right Letter-by-Letter Reveal */}
