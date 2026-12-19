@@ -232,6 +232,7 @@ export const App: React.FC = () => {
     setOpeningStage('video');
   }, []);
   const handleStartIntro = useCallback(() => {
+    setSettings((prev) => (prev.musicEnabled ? prev : { ...prev, musicEnabled: true }));
     setOpeningStage('intro');
   }, []);
 
@@ -383,11 +384,11 @@ export const App: React.FC = () => {
     }
   }, [settings]);
 
-  // Audio Toggle
+  // Audio Toggle (controls the looping Christmas soundtrack MP3)
   const handleToggleAudio = useCallback(() => {
     const nextState = !settings.musicEnabled;
     setSettings((prev) => ({ ...prev, musicEnabled: nextState }));
-    chimeAudio.setLoop(nextState);
+    chimeAudio.setBgmEnabled(nextState);
   }, [settings.musicEnabled]);
 
   // Debounced gesture state timers so an accidental micro-fist or brief hand blur NEVER misfires or resets the scene!

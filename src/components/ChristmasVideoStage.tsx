@@ -198,6 +198,8 @@ export const ChristmasVideoStage = React.memo<Props>(({
     }
     setIsEnded(false);
     v.currentTime = 0;
+    // Gently warm the Christmas soundtrack MP3 while the video plays so "Inizia" starts music at 0ms
+    chimeAudio.preloadBgm();
     const playPromise = v.play();
     if (playPromise !== undefined) {
       playPromise.catch(() => {
@@ -239,6 +241,7 @@ export const ChristmasVideoStage = React.memo<Props>(({
       v.pause();
     }
     chimeAudio.unlock();
+    chimeAudio.startBgm(2400);
     window.setTimeout(() => {
       onStartAnimation();
     }, 280);

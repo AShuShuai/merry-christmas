@@ -3,27 +3,15 @@
  * Requires 0 external audio files and works offline seamlessly.
  */
 
+const BGM_URL = '/audio/christmas-bgm.mp3';
+const BGM_TARGET_VOLUME = 0.48;
+
 class ChimeAudioEngine {
   private ctx: AudioContext | null = null;
-  private isPlayingLoop: boolean = false;
   private loopTimer: number | null = null;
-  private currentNoteIndex: number = 0;
-
-  // Gentle Christmas pentatonic arpeggio (C Major / A Minor celestial tones in Hz)
-  private melody: number[] = [
-    523.25, // C5
-    659.25, // E5
-    783.99, // G5
-    987.77, // B5
-    1046.50, // C6
-    880.00, // A5
-    783.99, // G5
-    659.25, // E5
-    587.33, // D5
-    523.25, // C5
-    783.99, // G5
-    1046.50, // C6
-  ];
+  private bgmAudio: HTMLAudioElement | null = null;
+  private bgmEnabled: boolean = false;
+  private bgmFadeRaf: number | null = null;
 
   private initContext() {
     if (!this.ctx) {
@@ -277,36 +265,139 @@ class ChimeAudioEngine {
     });
   }
 
-  /**
-   * Toggle background gentle music box melody
-   */
-  public setLoop(enable: boolean) {
-    if (enable === this.isPlayingLoop) return;
-    this.isPlayingLoop = enable;
+  private ensureBgm(): HTMLAudioElement | null {
+    if (typeof window === 'undefined') return null;
+    if (!this.bgmAudio) {
+      const audio = new Audio(BGM_URL);
+      audio.loop = true;
+      audio.preload = 'auto';
+      audio.volume = 0;
+      this.bgmAudio = audio;
+    }
+    return this.bgmAudio;
+  }
 
-    if (enable) {
-      this.initContext();
-      this.stepLoop();
-    } else {
-      if (this.loopTimer) {
-        clearTimeout(this.loopTimer);
-        this.loopTimer = null;
-      }
+  private cancelBgmFade() {
+    if (this.bgmFadeRaf !== null) {
+      window.cancelAnimationFrame(this.bgmFadeRaf);
+      this.bgmFadeRaf = null;
     }
   }
 
-  private stepLoop = () => {
-    if (!this.isPlayingLoop) return;
+  private fadeBgmVolume(targetVol: number, durationMs: number, pauseWhenDone: boolean = false) {
+    const audio = this.bgmAudio;
+    if (!audio) return;
+    this.cancelBgmFade();
 
-    const note = this.melody[this.currentNoteIndex];
-    this.playChime(note, 0.08);
+    const startVol = audio.volume;
+    const startTime = performance.now();
+    if (durationMs <= 0) {
+      audio.volume = Math.max(0, Math.min(1, targetVol));
+      if (pauseWhenDone && targetVol <= 0.001) audio.pause();
+      return;
+    }
 
-    this.currentNoteIndex = (this.currentNoteIndex + 1) % this.melody.length;
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / durationMs);
+      // Smooth ease-in-out curve
+      const eased = progress < 0.5
+        ? 2 * progress * progress
+        : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+      const nextVol = startVol + (targetVol - startVol) * eased;
+      audio.volume = Math.max(0, Math.min(1, nextVol));
 
-    // Rhythmic variation like a delicate music box
-    const delay = (this.currentNoteIndex % 4 === 0) ? 900 : 450;
-    this.loopTimer = window.setTimeout(this.stepLoop, delay);
-  };
+      if (progress < 1) {
+        this.bgmFadeRaf = window.requestAnimationFrame(step);
+      } else {
+        this.bgmFadeRaf = null;
+        if (pauseWhenDone && targetVol <= 0.001) {
+          audio.pause();
+        }
+      }
+    };
+    this.bgmFadeRaf = window.requestAnimationFrame(step);
+  }
+
+  /**
+   * Silently preloads the Christmas soundtrack MP3 so it starts at 0ms when "Inizia" is clicked.
+   */
+  public preloadBgm() {
+    try {
+      const audio = this.ensureBgm();
+      if (audio && audio.readyState === 0) {
+        audio.load();
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  /**
+   * Starts the looping 19-minute Christmas background soundtrack with a gentle cinema fade-in.
+   * Call synchronously inside the "Inizia" button click handler for 100% browser autoplay compliance.
+   */
+  public startBgm(fadeMs: number = 2400) {
+    try {
+      const audio = this.ensureBgm();
+      if (!audio) return;
+      this.bgmEnabled = true;
+      if (audio.paused) {
+        audio.volume = 0;
+        const playPromise = audio.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(() => {
+            // Autoplay blocked fallback
+          });
+        }
+      }
+      this.fadeBgmVolume(BGM_TARGET_VOLUME, fadeMs, false);
+    } catch {
+      // ignore
+    }
+  }
+
+  /**
+   * Smoothly enables or mutes/pauses the looping Christmas soundtrack.
+   */
+  public setBgmEnabled(enable: boolean, fadeMs: number = 650) {
+    try {
+      const audio = this.ensureBgm();
+      this.bgmEnabled = enable;
+      if (!audio) return;
+
+      if (enable) {
+        if (audio.paused) {
+          audio.volume = 0;
+          const playPromise = audio.play();
+          if (playPromise !== undefined) {
+            playPromise.catch(() => {
+              // ignore
+            });
+          }
+        }
+        this.fadeBgmVolume(BGM_TARGET_VOLUME, fadeMs, false);
+      } else {
+        this.fadeBgmVolume(0, fadeMs, true);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  public isBgmPlaying(): boolean {
+    return this.bgmEnabled;
+  }
+
+  /**
+   * Toggle background music (delegates to the looping Christmas MP3 soundtrack).
+   */
+  public setLoop(enable: boolean) {
+    if (this.loopTimer) {
+      clearTimeout(this.loopTimer);
+      this.loopTimer = null;
+    }
+    this.setBgmEnabled(enable);
+  }
 }
 
 export const chimeAudio = new ChimeAudioEngine();
