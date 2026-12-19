@@ -1,39 +1,34 @@
 import React, { useState } from 'react';
-import { Info, Volume2, VolumeX } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { TreeSettings, PortraitLoadStatus } from '../types';
 import { CanvasHandle } from './ChristmasTreeCanvas';
+import { VolumeControl } from './VolumeControl';
 
 interface Props {
   settings: TreeSettings;
   onUpdateSettings?: (updater: (prev: TreeSettings) => TreeSettings) => void;
   portraitStatus?: { status: PortraitLoadStatus; message?: string };
   canvasRef?: React.RefObject<CanvasHandle>;
-  onToggleAudio: () => void;
+  onToggleAudio?: () => void;
 }
 
 export const ControlsPanel = React.memo<Props>(({
-  settings,
-  onToggleAudio,
+  onUpdateSettings,
 }) => {
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [isHelpHovered, setIsHelpHovered] = useState(false);
 
   return (
     <>
-      {/* Top Right Minimal Audio Toggle */}
+      {/* Top Right Luxury Volume Slider + Mute Toggle */}
       <div className="fixed top-4 right-4 z-40 flex items-center gap-2 pointer-events-auto">
-        <button
-          type="button"
-          onClick={onToggleAudio}
-          title={settings.musicEnabled ? 'Disattiva musica' : 'Attiva musica'}
-          className={`p-3 rounded-full backdrop-blur-md border transition-all duration-300 shadow-lg ${
-            settings.musicEnabled
-              ? 'bg-pink-500/30 border-pink-400/60 text-pink-200 shadow-pink-500/25 animate-pulse'
-              : 'bg-black/40 border-white/15 text-white/70 hover:text-white hover:bg-black/60 hover:border-white/30'
-          }`}
-        >
-          {settings.musicEnabled ? <Volume2 size={18} /> : <VolumeX size={18} />}
-        </button>
+        <VolumeControl
+          onMuteChange={(muted) => {
+            onUpdateSettings?.((prev) =>
+              prev.musicEnabled === !muted ? prev : { ...prev, musicEnabled: !muted },
+            );
+          }}
+        />
       </div>
 
       {/* Bottom Left Minimal Hand Gesture Guide */}

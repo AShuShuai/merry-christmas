@@ -712,6 +712,54 @@ body,
   animation: videoArrowNudge 1.8s ease-in-out 1.2s infinite;
 }
 
+@keyframes lyricDrumRollIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, -24px) rotateX(-38deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotateX(0deg);
+  }
+}
+
+.animate-lyric-drum-roll {
+  animation: lyricDrumRollIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.christmas-volume-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  outline: none;
+}
+
+.christmas-volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #fef08a;
+  border: 1.5px solid #f59e0b;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.75);
+  transition: transform 0.15s ease;
+}
+
+.christmas-volume-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}
+
+.christmas-volume-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #fef08a;
+  border: 1.5px solid #f59e0b;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.75);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-out,
   .animate-scale-down,

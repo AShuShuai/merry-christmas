@@ -4,9 +4,13 @@
  */
 
 const INTRO_BGM_URL = '/audio/my-secret.mp3';
-const INTRO_BGM_TARGET_VOLUME = 0.46;
 const BGM_URL = '/audio/christmas-bgm.mp3';
-const BGM_TARGET_VOLUME = 0.62;
+/** Gentle default user volume (0..1) — slightly softer out of the box */
+const DEFAULT_USER_VOLUME = 0.34;
+const INTRO_GAIN_MULTIPLIER = 0.96;
+const MAIN_BGM_GAIN_MULTIPLIER = 1.18;
+
+type VolumeListener = (state: { volume: number; muted: boolean }) => void;
 
 class ChimeAudioEngine {
   private ctx: AudioContext | null = null;
@@ -16,6 +20,9 @@ class ChimeAudioEngine {
   private bgmAudio: HTMLAudioElement | null = null;
   private bgmEnabled: boolean = false;
   private bgmFadeRaf: number | null = null;
+  private userVolume: number = DEFAULT_USER_VOLUME;
+  private isMuted: boolean = false;
+  private volumeListeners: Set<VolumeListener> = new Set();
 
   private initContext() {
     if (!this.ctx) {
@@ -331,10 +338,84 @@ class ChimeAudioEngine {
     }
   }
 
+  private getEffectiveIntroTarget(): number {
+    if (this.isMuted) return 0;
+    return Math.max(0, Math.min(1, this.userVolume * INTRO_GAIN_MULTIPLIER));
+  }
+
+  private getEffectiveMainTarget(): number {
+    if (this.isMuted) return 0;
+    return Math.max(0, Math.min(1, this.userVolume * MAIN_BGM_GAIN_MULTIPLIER));
+  }
+
+  private notifyVolumeListeners() {
+    const snapshot = { volume: this.userVolume, muted: this.isMuted };
+    this.volumeListeners.forEach((fn) => fn(snapshot));
+  }
+
+  public getVolumeState(): { volume: number; muted: boolean } {
+    return { volume: this.userVolume, muted: this.isMuted };
+  }
+
+  public subscribeVolume(listener: VolumeListener): () => void {
+    this.volumeListeners.add(listener);
+    listener(this.getVolumeState());
+    return () => {
+      this.volumeListeners.delete(listener);
+    };
+  }
+
   /**
-   * Starts "My Secret" (《我的秘密》) for the opening title & quiz stages.
-   * Call synchronously inside the opening "Apri" tap/click handler so browsers unlock audio immediately.
+   * Adjusts master music volume (0..1) live for whichever soundtrack is currently active.
    */
+  public setUserVolume(nextVol: number) {
+    const clamped = Math.max(0, Math.min(1, nextVol));
+    this.userVolume = clamped;
+    this.isMuted = clamped <= 0.005;
+
+    if (this.introBgmAudio && !this.introBgmAudio.paused) {
+      this.cancelIntroBgmFade();
+      this.introBgmAudio.volume = this.getEffectiveIntroTarget();
+    }
+    if (this.bgmAudio && !this.bgmAudio.paused) {
+      this.cancelBgmFade();
+      this.bgmAudio.volume = this.getEffectiveMainTarget();
+    }
+    if (!this.isMuted && this.bgmEnabled && this.bgmAudio && this.bgmAudio.paused) {
+      this.bgmAudio.volume = this.getEffectiveMainTarget();
+      void this.bgmAudio.play().catch(() => {});
+    }
+    this.notifyVolumeListeners();
+  }
+
+  public setMuted(muted: boolean) {
+    this.isMuted = muted;
+    if (!muted && this.userVolume <= 0.01) {
+      this.userVolume = DEFAULT_USER_VOLUME;
+    }
+
+    if (this.introBgmAudio && !this.introBgmAudio.paused) {
+      this.fadeIntroBgmVolume(this.getEffectiveIntroTarget(), 320, false);
+    }
+    if (this.bgmAudio && this.bgmEnabled) {
+      if (muted) {
+        this.fadeBgmVolume(0, 320, false);
+      } else {
+        if (this.bgmAudio.paused) {
+          this.bgmAudio.volume = 0;
+          void this.bgmAudio.play().catch(() => {});
+        }
+        this.fadeBgmVolume(this.getEffectiveMainTarget(), 320, false);
+      }
+    }
+    this.notifyVolumeListeners();
+  }
+
+  public toggleMute(): boolean {
+    this.setMuted(!this.isMuted);
+    return this.isMuted;
+  }
+
   public startIntroBgm(fadeMs: number = 1400) {
     try {
       const audio = this.ensureIntroBgm();
@@ -349,7 +430,7 @@ class ChimeAudioEngine {
           });
         }
       }
-      this.fadeIntroBgmVolume(INTRO_BGM_TARGET_VOLUME, fadeMs, false);
+      this.fadeIntroBgmVolume(this.getEffectiveIntroTarget(), fadeMs, false);
     } catch {
       // ignore
     }
@@ -460,7 +541,7 @@ class ChimeAudioEngine {
           });
         }
       }
-      this.fadeBgmVolume(BGM_TARGET_VOLUME, fadeMs, false);
+      this.fadeBgmVolume(this.getEffectiveMainTarget(), fadeMs, false);
     } catch {
       // ignore
     }
@@ -473,9 +554,16 @@ class ChimeAudioEngine {
     try {
       const audio = this.ensureBgm();
       this.bgmEnabled = enable;
-      if (!audio) return;
+      this.isMuted = !enable;
+      if (!audio) {
+        this.notifyVolumeListeners();
+        return;
+      }
 
       if (enable) {
+        if (this.userVolume <= 0.01) {
+          this.userVolume = DEFAULT_USER_VOLUME;
+        }
         if (audio.paused) {
           audio.volume = 0;
           const playPromise = audio.play();
@@ -485,10 +573,11 @@ class ChimeAudioEngine {
             });
           }
         }
-        this.fadeBgmVolume(BGM_TARGET_VOLUME, fadeMs, false);
+        this.fadeBgmVolume(this.getEffectiveMainTarget(), fadeMs, false);
       } else {
         this.fadeBgmVolume(0, fadeMs, true);
       }
+      this.notifyVolumeListeners();
     } catch {
       // ignore
     }

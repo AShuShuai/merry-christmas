@@ -2,6 +2,7 @@ import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Sparkles, Lock, Heart, ChevronRight, ChevronDown, Check } from 'lucide-react';
 import { chimeAudio } from '../utils/audio';
 import { SyncedLyricsColumns } from './SyncedLyricsColumns';
+import { VolumeControl } from './VolumeControl';
 
 interface Props {
   onComplete: () => void;
@@ -257,7 +258,12 @@ export const ChristmasQuizGate = React.memo<Props>(({
         />
       ))}
 
-      {/* Apple Music-style Synchronized Bilingual Lyrics: Left = Chinese, Right = Italian */}
+      {/* Top-right Volume Slider Pill for "My Secret" soundtrack */}
+      <div className="fixed top-4 right-4 z-40">
+        <VolumeControl />
+      </div>
+
+      {/* Apple Music-style 3D Rolling Cylinder Bilingual Lyrics: Left = Chinese, Right = Italian */}
       <SyncedLyricsColumns />
 
       {/* Luxury Starry-Night Velvet & Gold Quiz Card (lightweight solid-tinted surface -> locked 60fps!) */}
