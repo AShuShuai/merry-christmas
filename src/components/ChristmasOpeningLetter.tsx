@@ -99,7 +99,7 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
         style={{ perspective: '1200px' }}
       >
         <div
-          className="relative w-[262px] sm:w-[322px] aspect-[720/860] transition-transform duration-500 group-hover:scale-[1.025]"
+          className="relative w-[332px] sm:w-[468px] aspect-[1.52/1] transition-transform duration-500 group-hover:scale-[1.025]"
           style={{ transformStyle: 'preserve-3d' }}
         >
           {/* Warm candlelit halo intensifying when opened */}
@@ -114,7 +114,7 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
 
           {/* 1. Envelope Back Interior (rich crimson-burgundy velvet paper lining) */}
           <div
-            className="absolute inset-0 rounded-[12px] border border-amber-200/30 shadow-[0_28px_72px_rgba(0,0,0,0.9),0_0_42px_rgba(251,191,36,0.16)]"
+            className="absolute inset-0 rounded-[14px] border border-amber-200/30 shadow-[0_28px_72px_rgba(0,0,0,0.9),0_0_42px_rgba(251,191,36,0.16)]"
             style={{
               background:
                 'linear-gradient(160deg, #3c0b16 0%, #581020 36%, #260710 100%)',
@@ -123,7 +123,7 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
 
           {/* 2. Inner Cream Fine-Art Letter Card (peeks & glides smoothly up when opened!) */}
           <div
-            className={`absolute left-[6.5%] right-[6.5%] top-[10%] bottom-[16%] rounded-lg border border-amber-400/55 px-5 py-6 flex flex-col items-center justify-start pt-8 shadow-[0_14px_34px_rgba(0,0,0,0.55)] ${
+            className={`absolute left-[5.5%] right-[5.5%] top-[9%] bottom-[12%] rounded-lg border border-amber-400/55 px-6 py-5 flex flex-col items-center justify-center shadow-[0_14px_34px_rgba(0,0,0,0.55)] ${
               isOpening ? 'animate-letter-card-rise' : ''
             }`}
             style={{
@@ -134,53 +134,61 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
           >
             <div className="pointer-events-none absolute inset-2 rounded border border-amber-700/25" />
             <span
-              className="text-[9px] uppercase tracking-[0.34em] text-amber-900/70"
+              className="text-[9px] sm:text-[10px] uppercase tracking-[0.34em] text-amber-900/70"
               style={{ fontFamily: '"Cinzel", Georgia, serif' }}
             >
               Buon Natale
             </span>
             <span
-              className="mt-1.5 text-2xl sm:text-[28px] italic font-semibold text-amber-950"
+              className="mt-1.5 text-2xl sm:text-[30px] italic font-semibold text-amber-950"
               style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
             >
               Per Chiara
             </span>
-            <span className="mt-2 h-[1px] w-16 bg-gradient-to-r from-transparent via-amber-700/50 to-transparent" />
+            <span className="mt-2 h-[1px] w-20 bg-gradient-to-r from-transparent via-amber-700/50 to-transparent" />
           </div>
 
-          {/* 3. Photorealistic Front Envelope Pocket (starry sky, snowy pines, golden moon & reindeer!) */}
+          {/* 3. Photorealistic Front Envelope Pocket (landscape letter proportion, starry pines, moon & reindeer!) */}
           <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 top-[4%] overflow-hidden rounded-[12px]"
+            className="pointer-events-none absolute inset-0 overflow-hidden rounded-[14px]"
             style={{ zIndex: 20 }}
           >
             <img
               src="/letter/envelope-pocket.png"
               alt=""
               draggable={false}
-              className="h-full w-full object-cover object-bottom"
-              style={{ filter: 'drop-shadow(0 -2px 6px rgba(0, 0, 0, 0.45))' }}
+              className="h-full w-full object-cover object-[50%_78%]"
             />
 
-            {/* Subtle warm golden-foil inscription centered gracefully in the clear starry sky */}
-            <div className="absolute inset-x-0 top-[41%] flex flex-col items-center px-4 text-center">
+            {/* Subtle dark vignette behind the golden inscription for crisp readability */}
+            <div
+              className="absolute inset-x-0 bottom-0 h-[44%]"
+              style={{
+                background:
+                  'linear-gradient(to top, rgba(4, 7, 18, 0.72) 0%, rgba(4, 7, 18, 0.25) 60%, transparent 100%)',
+              }}
+            />
+
+            {/* Subtle warm golden-foil inscription centered gracefully below the wax seal */}
+            <div className="absolute inset-x-0 bottom-[10%] flex flex-col items-center px-5 text-center">
               <span
-                className="text-[24px] sm:text-[29px] italic font-semibold leading-tight"
+                className="text-[24px] sm:text-[31px] italic font-semibold leading-tight"
                 style={{
                   fontFamily: '"Playfair Display", Georgia, serif',
                   backgroundImage: 'linear-gradient(180deg, #fffef6 0%, #fde68a 58%, #d97706 100%)',
                   WebkitBackgroundClip: 'text',
                   backgroundClip: 'text',
                   WebkitTextFillColor: 'transparent',
-                  filter: 'drop-shadow(0 2px 10px rgba(0, 0, 0, 0.85))',
+                  filter: 'drop-shadow(0 2px 10px rgba(0, 0, 0, 0.9))',
                 }}
               >
                 Per Chiara
               </span>
               <span
-                className="mt-1 text-[8.5px] sm:text-[9.5px] uppercase tracking-[0.3em] text-amber-100/90"
+                className="mt-1 text-[8.5px] sm:text-[10px] uppercase tracking-[0.32em] text-amber-100/92"
                 style={{
                   fontFamily: '"Cinzel", Georgia, serif',
-                  textShadow: '0 2px 8px rgba(0, 0, 0, 0.92)',
+                  textShadow: '0 2px 8px rgba(0, 0, 0, 0.95)',
                 }}
               >
                 Con tutto il mio amore
@@ -190,7 +198,7 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
 
           {/* 4. Photorealistic Top Curved Starry Flap with Golden North Star (flips open in 3D!) */}
           <div
-            className={`pointer-events-none absolute inset-x-0 top-0 h-[36.5%] ${
+            className={`pointer-events-none absolute inset-x-0 top-0 h-[56%] ${
               isOpening ? 'animate-letter-flap-open' : ''
             }`}
             style={{
@@ -204,16 +212,16 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
               src="/letter/envelope-flap.png"
               alt=""
               draggable={false}
-              className="h-full w-full object-fill rounded-t-[12px]"
+              className="h-full w-full object-fill rounded-t-[14px]"
               style={{
-                filter: 'drop-shadow(0 9px 14px rgba(0, 0, 0, 0.68))',
+                filter: 'drop-shadow(0 10px 16px rgba(0, 0, 0, 0.72))',
               }}
             />
           </div>
 
           {/* 5. Photorealistic Hand-Poured Melted Candle Wax Seal ("A.S" embossed in antique gold!) */}
           <div
-            className="pointer-events-none absolute left-1/2 top-[33%] -translate-x-1/2 -translate-y-1/2"
+            className="pointer-events-none absolute left-1/2 top-[51%] -translate-x-1/2 -translate-y-1/2"
             style={{ zIndex: 40 }}
           >
             {/* Golden Spark Burst when breaking the wax seal */}
@@ -243,12 +251,12 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
               src="/letter/wax-seal-as.png"
               alt="Sigillo in ceralacca A.S"
               draggable={false}
-              className={`h-[68px] w-[68px] sm:h-[82px] sm:w-[82px] object-contain transition-transform duration-300 group-hover:scale-110 ${
+              className={`h-[70px] w-[70px] sm:h-[88px] sm:w-[88px] object-contain transition-transform duration-300 group-hover:scale-110 ${
                 isOpening ? 'animate-letter-seal-break' : ''
               }`}
               style={{
                 filter:
-                  'drop-shadow(0 8px 14px rgba(0, 0, 0, 0.78)) drop-shadow(0 0 18px rgba(251, 191, 36, 0.24))',
+                  'drop-shadow(0 8px 14px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 18px rgba(251, 191, 36, 0.24))',
               }}
             />
           </div>
@@ -256,7 +264,7 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
           {/* Subtle golden hairline border framing the outer envelope edge */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-[12px] border border-amber-200/35"
+            className="pointer-events-none absolute inset-0 rounded-[14px] border border-amber-200/35"
             style={{ zIndex: 35 }}
           />
         </div>
