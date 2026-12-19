@@ -7,7 +7,6 @@ import {
   UnboxingEnvelopeFlapSvg,
   UnboxingEnvelopePocketSvg,
 } from './StarryChristmasEnvelope';
-import { chimeAudio } from '../utils/audio';
 
 interface Props {
   photo: MemoryPhoto | null;
@@ -302,14 +301,12 @@ export const PhotoLightbox: React.FC<Props> = ({
       const cur = activeIndexRef.current;
       if (delta === 1 && cur >= slides.length - 1) {
         // Advancing past the final slide automatically closes the gift packet back into the orbit!
-        chimeAudio.playChime(784, 0.12);
         handleCloseRef.current();
         return;
       }
       if (delta === -1 && cur <= 0) {
         return;
       }
-      chimeAudio.playChime(delta === 1 ? 1174.66 : 987.77, 0.09);
       const next = Math.max(0, Math.min(slides.length - 1, cur + delta));
       triggerSlideTransition(cur, next, delta);
     },
@@ -319,7 +316,6 @@ export const PhotoLightbox: React.FC<Props> = ({
   const jumpToSlide = useCallback(
     (index: number) => {
       if (index === activeIndex || index < 0 || index >= slides.length) return;
-      chimeAudio.playChime(1046.5, 0.09);
       triggerSlideTransition(activeIndex, index, index > activeIndex ? 1 : -1);
     },
     [activeIndex, slides.length, triggerSlideTransition]
@@ -474,10 +470,8 @@ export const PhotoLightbox: React.FC<Props> = ({
       // Smooth backdrop fade-in right from Act 1 (or stay solid if already faded in for a cinema title!)
       backdrop.style.opacity = hasCinemaTitleRef.current ? '1' : `${clamp01(raw / 0.28).toFixed(3)}`;
 
-      // Trigger magical ascending chime fanfare right as the lid pops open!
       if (raw >= 0.30 && !fanfarePlayedRef.current) {
         fanfarePlayedRef.current = true;
-        chimeAudio.playUnboxFanfare();
       }
 
       // 1. 3D LUXURY GIFT BOX BASE & ANTICIPATION WIGGLE -> OPEN -> EXIT DOWNWARD
@@ -885,15 +879,6 @@ export const PhotoLightbox: React.FC<Props> = ({
           }
         });
       }
-
-      // Romantic major-9th cinema harp arpeggio as the words bloom in
-      const cinemaChord = [523.25, 659.25, 783.99, 987.77, 1174.66];
-      cinemaChord.forEach((freq, idx) => {
-        const tid = window.setTimeout(() => {
-          if (!closeStartedRef.current) chimeAudio.playChime(freq, 0.08);
-        }, 120 + idx * 140);
-        cinemaTimersRef.current.push(tid);
-      });
 
       // Glide cinema title smoothly upward to dock above the Polaroid card (scaled gently for longer bilingual titles)
       const tokenStepMs = isCinemaCjk ? (cinemaWords.length > 12 ? 70 : 95) : 105;

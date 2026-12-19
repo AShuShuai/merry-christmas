@@ -4,7 +4,7 @@
  */
 
 const BGM_URL = '/audio/christmas-bgm.mp3';
-const BGM_TARGET_VOLUME = 0.48;
+const BGM_TARGET_VOLUME = 0.62;
 
 class ChimeAudioEngine {
   private ctx: AudioContext | null = null;

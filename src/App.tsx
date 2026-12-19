@@ -347,7 +347,6 @@ export const App: React.FC = () => {
         }
         return;
       }
-      chimeAudio.playChime(784, 0.12);
       requestPhotoClose();
     },
     [requestPhotoClose]

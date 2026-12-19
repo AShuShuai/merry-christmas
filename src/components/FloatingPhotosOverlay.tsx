@@ -2,7 +2,6 @@ import React, { useEffect, useRef } from 'react';
 import { MemoryPhoto, HandGestureState, PhotoTransitionOrigin } from '../types';
 import { getSecretGiftStyle } from '../config/giftStyles';
 import { StarryChristmasEnvelope } from './StarryChristmasEnvelope';
-import { chimeAudio } from '../utils/audio';
 
 const TAU = Math.PI * 2;
 
@@ -659,7 +658,6 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
         if (onPinchWhilePhotoOpen) {
           onPinchWhilePhotoOpen(gestureState.cursorX);
         } else {
-          chimeAudio.playChime(784, 0.12);
           onRequestClosePhoto();
         }
         return;
@@ -686,7 +684,6 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       pinchOpenDistanceRef.current = null;
       lastHoveredCardRef.current = null;
       lastPinchTriggerAtRef.current = nowMs;
-      chimeAudio.playChime(1046.5, 0.15);
       onSelectPhoto(
         targetPhoto,
         getPhotoOrigin(
@@ -991,7 +988,6 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                 key={photo.id}
                 onClick={(event) => {
                   if (!isInteractive) return;
-                  chimeAudio.playChime(1046.5, 0.15);
                   onSelectPhoto(
                     photo,
                     getPhotoOrigin(

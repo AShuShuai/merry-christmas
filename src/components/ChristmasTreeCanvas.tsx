@@ -1886,7 +1886,6 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       introPhaseRef.current = 'skipping';
       return;
     }
-    chimeAudio.playVoidSparkTone();
     introElapsedRef.current = 0;
     skipStateRef.current = null;
     introPhaseRef.current = 'playing';
@@ -1922,7 +1921,6 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         return;
       }
 
-      chimeAudio.playVoidSparkTone();
       introElapsedRef.current = 0;
       skipStateRef.current = null;
       introPhaseRef.current = 'playing';
@@ -1971,7 +1969,6 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         return;
       }
 
-      chimeAudio.playVoidSparkTone();
       introElapsedRef.current = 0;
       skipStateRef.current = null;
       introPhaseRef.current = 'playing';
@@ -1992,8 +1989,6 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
 
   // Handle Burst Click/Tap
   const triggerBurst = (clientX: number, clientY: number) => {
-    chimeAudio.playChime(rand(1200, 700), 0.1);
-
     const burstList: BurstParticle[] = [];
     const count = 18;
     const palLen = currentTheme.palette.length;
@@ -2107,40 +2102,8 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
         const tIntro = introElapsedRef.current;
         introFrame = evaluateCinematicIntro(tIntro);
 
-        // Synchronized Continuous Particle-Metamorphosis Web Audio Cues (24.8s film)
-        const cues = introAudioCuesRef.current;
-        if (tIntro >= 1.9 && !cues.sparkBloom) {
-          cues.sparkBloom = true;
-          chimeAudio.playSparkBloomPad();
-        }
-        if (tIntro >= 4.4 && !cues.reindeer) {
-          cues.reindeer = true;
-          chimeAudio.playChristmasEntitiesCelesta('reindeer');
-        }
-        if (tIntro >= 8.9 && !cues.bells) {
-          cues.bells = true;
-          chimeAudio.playChristmasEntitiesCelesta('bells');
-        }
-        if (tIntro >= 13.0 && !cues.sleigh) {
-          cues.sleigh = true;
-          chimeAudio.playSantaSleighJingle();
-        }
-        if (tIntro >= 16.4 && !cues.starThrow) {
-          cues.starThrow = true;
-          chimeAudio.playMagicStarThrow();
-        }
-        if (tIntro >= 18.0 && !cues.groundImpact) {
-          cues.groundImpact = true;
-          chimeAudio.playGroundImpactBloom();
-        }
-        if (tIntro >= 19.35 && !cues.morph) {
-          cues.morph = true;
-          chimeAudio.playMetamorphosisCrescendo();
-        }
-        if (introFrame.starReveal >= 0.04 && !cues.star) {
-          cues.star = true;
-          chimeAudio.playStarIgnitionChord();
-        }
+        // Synthetic chime cues intentionally muted so ONLY the MP3 soundtrack plays during the 3D animation
+        void introAudioCuesRef.current;
 
         if (introFrame.isComplete) {
           introPhaseRef.current = 'complete';
