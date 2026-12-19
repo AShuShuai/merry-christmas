@@ -198,6 +198,8 @@ export const ChristmasVideoStage = React.memo<Props>(({
     }
     setIsEnded(false);
     v.currentTime = 0;
+    // Ensure intro BGM ("My Secret") is faded out cleanly while the personal video plays
+    chimeAudio.stopIntroBgm(450);
     // Gently warm the Christmas soundtrack MP3 while the video plays so "Inizia" starts music at 0ms
     chimeAudio.preloadBgm();
     const playPromise = v.play();

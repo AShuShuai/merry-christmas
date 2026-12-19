@@ -3,12 +3,16 @@
  * Requires 0 external audio files and works offline seamlessly.
  */
 
+const INTRO_BGM_URL = '/audio/my-secret.mp3';
+const INTRO_BGM_TARGET_VOLUME = 0.46;
 const BGM_URL = '/audio/christmas-bgm.mp3';
 const BGM_TARGET_VOLUME = 0.62;
 
 class ChimeAudioEngine {
   private ctx: AudioContext | null = null;
   private loopTimer: number | null = null;
+  private introBgmAudio: HTMLAudioElement | null = null;
+  private introBgmFadeRaf: number | null = null;
   private bgmAudio: HTMLAudioElement | null = null;
   private bgmEnabled: boolean = false;
   private bgmFadeRaf: number | null = null;
@@ -263,6 +267,112 @@ class ChimeAudioEngine {
         this.playChime(freq, idx === notes.length - 1 ? 0.14 : 0.10);
       }, idx * 72);
     });
+  }
+
+  private ensureIntroBgm(): HTMLAudioElement | null {
+    if (typeof window === 'undefined') return null;
+    if (!this.introBgmAudio) {
+      const audio = new Audio(INTRO_BGM_URL);
+      audio.loop = true;
+      audio.preload = 'auto';
+      audio.volume = 0;
+      this.introBgmAudio = audio;
+    }
+    return this.introBgmAudio;
+  }
+
+  private cancelIntroBgmFade() {
+    if (this.introBgmFadeRaf !== null) {
+      window.cancelAnimationFrame(this.introBgmFadeRaf);
+      this.introBgmFadeRaf = null;
+    }
+  }
+
+  private fadeIntroBgmVolume(targetVol: number, durationMs: number, pauseWhenDone: boolean = false) {
+    const audio = this.introBgmAudio;
+    if (!audio) return;
+    this.cancelIntroBgmFade();
+
+    const startVol = audio.volume;
+    const startTime = performance.now();
+    if (durationMs <= 0) {
+      audio.volume = Math.max(0, Math.min(1, targetVol));
+      if (pauseWhenDone && targetVol <= 0.001) audio.pause();
+      return;
+    }
+
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / durationMs);
+      const eased = progress < 0.5
+        ? 2 * progress * progress
+        : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+      audio.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * eased));
+
+      if (progress < 1) {
+        this.introBgmFadeRaf = window.requestAnimationFrame(step);
+      } else {
+        this.introBgmFadeRaf = null;
+        if (pauseWhenDone && targetVol <= 0.001) {
+          audio.pause();
+        }
+      }
+    };
+    this.introBgmFadeRaf = window.requestAnimationFrame(step);
+  }
+
+  public preloadIntroBgm() {
+    try {
+      const audio = this.ensureIntroBgm();
+      if (audio && audio.readyState === 0) {
+        audio.load();
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  /**
+   * Starts "My Secret" (《我的秘密》) for the opening title & quiz stages.
+   * Call synchronously inside the opening "Apri" tap/click handler so browsers unlock audio immediately.
+   */
+  public startIntroBgm(fadeMs: number = 1400) {
+    try {
+      const audio = this.ensureIntroBgm();
+      if (!audio) return;
+      if (audio.paused) {
+        audio.currentTime = 0;
+        audio.volume = 0;
+        const p = audio.play();
+        if (p !== undefined) {
+          p.catch(() => {
+            // ignore
+          });
+        }
+      }
+      this.fadeIntroBgmVolume(INTRO_BGM_TARGET_VOLUME, fadeMs, false);
+    } catch {
+      // ignore
+    }
+  }
+
+  /**
+   * Smoothly fades out and pauses "My Secret" right before VideoPerChiara begins.
+   */
+  public stopIntroBgm(fadeMs: number = 850) {
+    try {
+      if (!this.introBgmAudio) return;
+      this.fadeIntroBgmVolume(0, fadeMs, true);
+    } catch {
+      // ignore
+    }
+  }
+
+  public getIntroBgmElement(): HTMLAudioElement | null {
+    return this.introBgmAudio;
+  }
+
+  public getIntroBgmTime(): number {
+    return this.introBgmAudio ? this.introBgmAudio.currentTime : 0;
   }
 
   private ensureBgm(): HTMLAudioElement | null {

@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Sparkles, Lock, Heart, ChevronRight, ChevronDown, Check } from 'lucide-react';
 import { chimeAudio } from '../utils/audio';
+import { SyncedLyricsColumns } from './SyncedLyricsColumns';
 
 interface Props {
   onComplete: () => void;
@@ -142,8 +143,6 @@ export const ChristmasQuizGate = React.memo<Props>(({
   }, []);
 
   const triggerWrong = useCallback((optId?: string) => {
-    chimeAudio.unlock();
-    chimeAudio.playChime(293.66, 0.08);
     setCorrectOptionId(null);
     setSuccessNote('');
     setWrongOptionId(optId ?? null);
@@ -154,8 +153,6 @@ export const ChristmasQuizGate = React.memo<Props>(({
   }, []);
 
   const advanceToStep = useCallback((nextStep: 1 | 2 | 3, note: string, optId?: string) => {
-    chimeAudio.unlock();
-    chimeAudio.playChime(880, 0.1);
     setErrorMessage('');
     setWrongOptionId(null);
     setCorrectOptionId(optId ?? 'date');
@@ -208,8 +205,6 @@ export const ChristmasQuizGate = React.memo<Props>(({
   const handleSelectMissYou = (option: (typeof MISS_YOU_OPTIONS)[number]) => {
     if (finalReply) return;
     if (option.correct) {
-      chimeAudio.unlock();
-      chimeAudio.playUnboxFanfare();
       setErrorMessage('');
       setWrongOptionId(null);
       setCorrectOptionId(option.id);
@@ -223,11 +218,10 @@ export const ChristmasQuizGate = React.memo<Props>(({
   const handleProceedToVideo = () => {
     if (isLeaving) return;
     setIsLeaving(true);
-    chimeAudio.unlock();
-    chimeAudio.playChime(1046.5, 0.11);
+    chimeAudio.stopIntroBgm(750);
     window.setTimeout(() => {
       onComplete();
-    }, 340);
+    }, 380);
   };
 
   return (
@@ -263,8 +257,11 @@ export const ChristmasQuizGate = React.memo<Props>(({
         />
       ))}
 
+      {/* Apple Music-style Synchronized Bilingual Lyrics: Left = Chinese, Right = Italian */}
+      <SyncedLyricsColumns />
+
       {/* Luxury Starry-Night Velvet & Gold Quiz Card (lightweight solid-tinted surface -> locked 60fps!) */}
-      <div className={isShaking ? 'animate-quiz-shake w-full max-w-[520px]' : 'animate-quiz-float w-full max-w-[520px]'}>
+      <div className={`relative z-20 ${isShaking ? 'animate-quiz-shake w-full max-w-[520px]' : 'animate-quiz-float w-full max-w-[520px]'}`}>
         <div className="animate-golden-breath relative w-full rounded-3xl border border-amber-200/30 bg-[#070e20]/95 p-6 sm:p-9 text-center transition-all duration-300">
           {/* Golden Celebration Sparkle Burst on Every Correct Answer! */}
           {burstSeq > 0 && (
