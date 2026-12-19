@@ -36,7 +36,7 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
     <div
       onClick={!isOpening ? onOpen : undefined}
       className={`fixed inset-0 z-30 flex flex-col items-center justify-center px-5 py-6 text-center select-none ${
-        isOpening ? 'animate-letter-stage-exit pointer-events-none' : 'cursor-pointer animate-fade-in'
+        isOpening ? 'pointer-events-none' : 'cursor-pointer animate-fade-in'
       }`}
     >
       {/* Warm candlelit ambient radial glow behind the letter */}
@@ -121,31 +121,23 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
             }}
           />
 
-          {/* 2. Inner Cream Fine-Art Letter Card (peeks & glides smoothly up when opened!) */}
+          {/* 2. Inner Pure-Black Luxury Sheet (slides out of the envelope & expands to become the full black background!) */}
           <div
-            className={`absolute left-[5.5%] right-[5.5%] top-[9%] bottom-[12%] rounded-lg border border-amber-400/55 px-6 py-5 flex flex-col items-center justify-center shadow-[0_14px_34px_rgba(0,0,0,0.55)] ${
-              isOpening ? 'animate-letter-card-rise' : ''
+            className={`pointer-events-none absolute left-[5%] right-[5%] top-[8%] bottom-[10%] rounded-[10px] border border-amber-200/45 bg-[#000000] shadow-[0_18px_50px_rgba(0,0,0,0.85)] ${
+              isOpening ? 'animate-letter-black-expand' : ''
             }`}
             style={{
-              background:
-                'linear-gradient(180deg, #fffdf8 0%, #fbf1dc 58%, #f3dfba 100%)',
-              zIndex: 10,
+              zIndex: isOpening ? 60 : 10,
+              transition: 'z-index 0ms linear 760ms',
+              willChange: 'transform',
             }}
           >
-            <div className="pointer-events-none absolute inset-2 rounded border border-amber-700/25" />
-            <span
-              className="text-[9px] sm:text-[10px] uppercase tracking-[0.34em] text-amber-900/70"
-              style={{ fontFamily: '"Cinzel", Georgia, serif' }}
-            >
-              Buon Natale
-            </span>
-            <span
-              className="mt-1.5 text-2xl sm:text-[30px] italic font-semibold text-amber-950"
-              style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
-            >
-              Per Chiara
-            </span>
-            <span className="mt-2 h-[1px] w-20 bg-gradient-to-r from-transparent via-amber-700/50 to-transparent" />
+            {/* Ultra-subtle inner gold frame that dissolves cleanly as the black sheet fills the viewport */}
+            <div
+              className={`pointer-events-none absolute inset-2.5 rounded-md border border-amber-200/20 transition-opacity duration-500 ${
+                isOpening ? 'opacity-0 delay-500' : 'opacity-100'
+              }`}
+            />
           </div>
 
           {/* 3. Photorealistic Front Envelope Pocket (landscape letter proportion, starry pines, moon & reindeer!) */}

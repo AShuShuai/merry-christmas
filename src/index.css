@@ -784,27 +784,31 @@ body,
   }
 }
 
-@keyframes letterCardRise {
+@keyframes letterBlackSheetExpand {
   0% {
-    transform: translate3d(0, 0, 0) scale(0.98);
+    transform: translate3d(0, 0, -2px) scale(0.98);
+    border-color: rgba(253, 224, 138, 0.52);
+    border-radius: 10px;
   }
-  100% {
-    transform: translate3d(0, -68px, 24px) scale(1.03);
+  34% {
+    transform: translate3d(0, -132px, -1px) scale(1.02);
+    border-color: rgba(253, 224, 138, 0.68);
+    border-radius: 10px;
   }
-}
-
-@keyframes letterStageExit {
-  0% {
-    opacity: 1;
-    transform: scale(1);
+  46% {
+    transform: translate3d(0, -118px, 60px) scale(1.06);
+    border-color: rgba(253, 224, 138, 0.6);
+    border-radius: 10px;
   }
   62% {
-    opacity: 1;
-    transform: scale(1.015);
+    transform: translate3d(0, -10px, 90px) scale(1.24);
+    border-color: rgba(253, 224, 138, 0.35);
+    border-radius: 8px;
   }
   100% {
-    opacity: 0;
-    transform: scale(1.08);
+    transform: translate3d(0, 0, 140px) scale(9);
+    border-color: rgba(253, 224, 138, 0);
+    border-radius: 0px;
   }
 }
 
@@ -813,15 +817,11 @@ body,
 }
 
 .animate-letter-flap-open {
-  animation: letterFlapOpen 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards;
+  animation: letterFlapOpen 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.12s forwards;
 }
 
-.animate-letter-card-rise {
-  animation: letterCardRise 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.44s forwards;
-}
-
-.animate-letter-stage-exit {
-  animation: letterStageExit 1.72s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+.animate-letter-black-expand {
+  animation: letterBlackSheetExpand 1.48s cubic-bezier(0.32, 0, 0.16, 1) 0.42s forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
