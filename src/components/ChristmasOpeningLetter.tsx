@@ -112,38 +112,38 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
             }`}
           />
 
-          {/* 1. Envelope Back Interior (rich crimson-burgundy velvet paper lining) */}
+          {/* 1. Envelope Back Interior (sits behind the inner black sheet at Z = -20px!) */}
           <div
             className="absolute inset-0 rounded-[14px] border border-amber-200/30 shadow-[0_28px_72px_rgba(0,0,0,0.9),0_0_42px_rgba(251,191,36,0.16)]"
             style={{
               background:
                 'linear-gradient(160deg, #3c0b16 0%, #581020 36%, #260710 100%)',
+              transform: 'translateZ(-20px)',
             }}
           />
 
-          {/* 2. Inner Pure-Black Luxury Sheet (slides out of the envelope & expands to become the full black background!) */}
+          {/* 2. Inner Pure-Black Sheet (sandwiched INSIDE between back Z=-20px and front pocket Z=+4px -> slides up OUT of the envelope slot, then smoothly expands to full black background!) */}
           <div
-            className={`pointer-events-none absolute left-[5%] right-[5%] top-[8%] bottom-[10%] rounded-[10px] border border-amber-200/45 bg-[#000000] shadow-[0_18px_50px_rgba(0,0,0,0.85)] ${
+            className={`pointer-events-none absolute left-[4.5%] right-[4.5%] top-[6%] bottom-[8%] rounded-[10px] border border-amber-200/45 bg-[#000000] shadow-[0_18px_50px_rgba(0,0,0,0.85)] ${
               isOpening ? 'animate-letter-black-expand' : ''
             }`}
             style={{
-              zIndex: isOpening ? 60 : 10,
-              transition: 'z-index 0ms linear 760ms',
+              transform: isOpening ? undefined : 'translateZ(0px)',
               willChange: 'transform',
             }}
           >
             {/* Ultra-subtle inner gold frame that dissolves cleanly as the black sheet fills the viewport */}
             <div
               className={`pointer-events-none absolute inset-2.5 rounded-md border border-amber-200/20 transition-opacity duration-500 ${
-                isOpening ? 'opacity-0 delay-500' : 'opacity-100'
+                isOpening ? 'opacity-0 delay-700' : 'opacity-100'
               }`}
             />
           </div>
 
-          {/* 3. Photorealistic Front Envelope Pocket (landscape letter proportion, starry pines, moon & reindeer!) */}
+          {/* 3. Photorealistic Front Envelope Pocket (sits in FRONT of the resting inner sheet at Z = +4px so the sheet physically slides out from INSIDE the pocket!) */}
           <div
             className="pointer-events-none absolute inset-0 overflow-hidden rounded-[14px]"
-            style={{ zIndex: 20 }}
+            style={{ transform: 'translateZ(4px)' }}
           >
             <img
               src="/letter/envelope-pocket.png"
@@ -188,7 +188,7 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
             </div>
           </div>
 
-          {/* 4. Photorealistic Top Curved Starry Flap with Golden North Star (flips open in 3D!) */}
+          {/* 4. Photorealistic Top Curved Starry Flap with Golden North Star (closes in front at Z=+6px, flips back to Z<0 on open!) */}
           <div
             className={`pointer-events-none absolute inset-x-0 top-0 h-[56%] ${
               isOpening ? 'animate-letter-flap-open' : ''
@@ -196,8 +196,7 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
             style={{
               transformOrigin: 'top center',
               transformStyle: 'preserve-3d',
-              zIndex: isOpening ? 5 : 30,
-              transition: 'z-index 0ms linear 260ms',
+              transform: isOpening ? undefined : 'translateZ(6px)',
             }}
           >
             <img
@@ -211,10 +210,10 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
             />
           </div>
 
-          {/* 5. Photorealistic Hand-Poured Melted Candle Wax Seal ("A.S" embossed in antique gold!) */}
+          {/* 5. Photorealistic Hand-Poured Melted Candle Wax Seal ("A.S" embossed in antique gold, sitting on top of the flap at Z = +10px!) */}
           <div
             className="pointer-events-none absolute left-1/2 top-[51%] -translate-x-1/2 -translate-y-1/2"
-            style={{ zIndex: 40 }}
+            style={{ transform: 'translate(-50%, -50%) translateZ(10px)' }}
           >
             {/* Golden Spark Burst when breaking the wax seal */}
             {isOpening && (
@@ -253,11 +252,11 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
             />
           </div>
 
-          {/* Subtle golden hairline border framing the outer envelope edge */}
+          {/* Subtle golden hairline border framing the outer front pocket edge */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 rounded-[14px] border border-amber-200/35"
-            style={{ zIndex: 35 }}
+            style={{ transform: 'translateZ(5px)' }}
           />
         </div>
       </button>

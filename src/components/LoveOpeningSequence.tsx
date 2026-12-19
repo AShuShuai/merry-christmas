@@ -289,12 +289,12 @@ export const LoveOpeningSequence = React.memo<Props>(({ onComplete }) => {
     }
 
     // Calibrated directly against 《我的秘密》 (0:00-0:10 ethereal vocal intro -> 0:10 first verse on Quiz!)
-    // At 1.92s the black letter sheet has completely expanded to 100% viewport black -> seamless handoff to "Chiara Stabile"!
-    const t0 = window.setTimeout(() => setPhase('chiara-in'), 1920);
-    const t1 = window.setTimeout(() => setPhase('chiara-out'), 4400);
-    const t2 = window.setTimeout(() => setPhase('tiamo'), 5150);
-    const t3 = window.setTimeout(() => setPhase('exit'), 9450);
-    const t4 = window.setTimeout(() => onComplete(), 10300);
+    // At 1.98s the black letter sheet has slid cleanly out from INSIDE the envelope and filled 100% black!
+    const t0 = window.setTimeout(() => setPhase('chiara-in'), 1980);
+    const t1 = window.setTimeout(() => setPhase('chiara-out'), 4450);
+    const t2 = window.setTimeout(() => setPhase('tiamo'), 5200);
+    const t3 = window.setTimeout(() => setPhase('exit'), 9500);
+    const t4 = window.setTimeout(() => onComplete(), 10350);
 
     return () => {
       window.clearTimeout(t0);

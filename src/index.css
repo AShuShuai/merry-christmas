@@ -777,51 +777,51 @@ body,
 
 @keyframes letterFlapOpen {
   0% {
-    transform: rotateX(0deg);
+    transform: translateZ(6px) rotateX(0deg);
   }
   100% {
-    transform: rotateX(168deg);
+    transform: translateZ(-4px) rotateX(170deg);
   }
 }
 
 @keyframes letterBlackSheetExpand {
   0% {
-    transform: translate3d(0, 0, -2px) scale(0.98);
-    border-color: rgba(253, 224, 138, 0.52);
+    transform: translate3d(0, 0, 0px) scale(0.98);
+    border-color: rgba(253, 224, 138, 0.55);
     border-radius: 10px;
   }
-  34% {
-    transform: translate3d(0, -132px, -1px) scale(1.02);
-    border-color: rgba(253, 224, 138, 0.68);
+  40% {
+    transform: translate3d(0, -104%, 0px) scale(1);
+    border-color: rgba(253, 224, 138, 0.72);
     border-radius: 10px;
   }
-  46% {
-    transform: translate3d(0, -118px, 60px) scale(1.06);
-    border-color: rgba(253, 224, 138, 0.6);
+  50% {
+    transform: translate3d(0, -96%, 28px) scale(1.04);
+    border-color: rgba(253, 224, 138, 0.65);
     border-radius: 10px;
   }
-  62% {
-    transform: translate3d(0, -10px, 90px) scale(1.24);
-    border-color: rgba(253, 224, 138, 0.35);
-    border-radius: 8px;
+  70% {
+    transform: translate3d(0, -8%, 72px) scale(1.52);
+    border-color: rgba(253, 224, 138, 0.25);
+    border-radius: 6px;
   }
   100% {
-    transform: translate3d(0, 0, 140px) scale(9);
+    transform: translate3d(0, 0, 140px) scale(9.5);
     border-color: rgba(253, 224, 138, 0);
     border-radius: 0px;
   }
 }
 
 .animate-letter-seal-break {
-  animation: letterSealBreak 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: letterSealBreak 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-letter-flap-open {
-  animation: letterFlapOpen 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.12s forwards;
+  animation: letterFlapOpen 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.12s forwards;
 }
 
 .animate-letter-black-expand {
-  animation: letterBlackSheetExpand 1.48s cubic-bezier(0.32, 0, 0.16, 1) 0.42s forwards;
+  animation: letterBlackSheetExpand 1.58s cubic-bezier(0.25, 0.08, 0.18, 1) 0.38s forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
