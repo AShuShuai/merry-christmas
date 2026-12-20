@@ -12,13 +12,13 @@ export const HandTrackingWebcam = React.memo<Props>(({ onGesture }) => {
 
   useEffect(() => {
     let isMounted = true;
-    // Defer MediaPipe WASM/webcam init slightly so the tree & "Merry Christmas" intro plays at locked silky FPS!
+    // Component now mounts strictly after the 3D intro finishes, so start tracking right away!
     const timerId = window.setTimeout(() => {
       if (!isMounted || !videoRef.current || !canvasRef.current) return;
       void handTracker.init(videoRef.current, canvasRef.current, (st) => {
         if (isMounted) onGesture(st);
       });
-    }, 1700);
+    }, 150);
 
     return () => {
       isMounted = false;
