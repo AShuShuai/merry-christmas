@@ -106,6 +106,69 @@ interface Props {
   onPinchWhilePhotoOpen?: (cursorX: number) => void;
 }
 
+const StaticChristmasStarfield = React.memo(() => (
+  <>
+    {/* Soft Christmas-colored starry nebulae framing the portrait (pure radial gradients — zero expensive full-screen blur-3xl!) */}
+    <div
+      className="absolute -left-[12%] -top-[4%] h-[68%] w-[56%] rounded-full"
+      style={{
+        background:
+          'radial-gradient(circle, rgba(190, 18, 60, 0.20) 0%, rgba(159, 18, 57, 0.08) 42%, rgba(0, 0, 0, 0) 72%)',
+      }}
+    />
+    <div
+      className="absolute -right-[12%] -bottom-[4%] h-[68%] w-[56%] rounded-full"
+      style={{
+        background:
+          'radial-gradient(circle, rgba(5, 150, 105, 0.18) 0%, rgba(4, 120, 87, 0.07) 42%, rgba(0, 0, 0, 0) 72%)',
+      }}
+    />
+    <div
+      className="absolute left-[18%] -top-[14%] h-[50%] w-[64%] rounded-full"
+      style={{
+        background:
+          'radial-gradient(circle, rgba(251, 191, 36, 0.13) 0%, rgba(245, 158, 11, 0.04) 46%, rgba(0, 0, 0, 0) 74%)',
+      }}
+    />
+
+    {/* Twinkling Christmas Starfield (gold, snow-white, ruby & pine emerald stars) */}
+    {CHRISTMAS_STARS.map((star, idx) =>
+      star.isFourPoint ? (
+        <span
+          key={`xstar-${idx}`}
+          className="absolute leading-none animate-christmas-star"
+          style={{
+            left: `${star.xPct.toFixed(2)}%`,
+            top: `${star.yPct.toFixed(2)}%`,
+            fontSize: `${star.size}px`,
+            color: star.color,
+            textShadow: `0 0 8px ${star.glow}`,
+            animationDuration: `${star.durationSec.toFixed(2)}s`,
+            animationDelay: `${star.delaySec.toFixed(2)}s`,
+          }}
+        >
+          ✦
+        </span>
+      ) : (
+        <span
+          key={`xstar-${idx}`}
+          className="absolute rounded-full animate-christmas-star"
+          style={{
+            left: `${star.xPct.toFixed(2)}%`,
+            top: `${star.yPct.toFixed(2)}%`,
+            width: `${star.size.toFixed(1)}px`,
+            height: `${star.size.toFixed(1)}px`,
+            backgroundColor: star.color,
+            boxShadow: `0 0 8px ${star.glow}`,
+            animationDuration: `${star.durationSec.toFixed(2)}s`,
+            animationDelay: `${star.delaySec.toFixed(2)}s`,
+          }}
+        />
+      )
+    )}
+  </>
+));
+
 export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
   photos,
   selectedPhotoId,
@@ -730,70 +793,13 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
       className="absolute inset-0 pointer-events-none overflow-hidden select-none"
       style={{ perspective: '1200px' }}
     >
-      {/* CHRISTMAS STARRY SKY (圣诞星空): Soft festive nebulae + twinkling Christmas stars + live 3D constellation lines! */}
+      {/* CHRISTMAS STARRY SKY (圣诞星空): Memoized zero-blur radial nebulae + twinkling stars */}
       {starrySkyOpacity > 0.01 && (
         <div
           className="pointer-events-none absolute inset-0 z-[8]"
           style={{ opacity: Number(starrySkyOpacity.toFixed(3)), willChange: 'opacity' }}
         >
-          {/* Soft Christmas-colored starry nebulae framing the portrait (crimson, pine emerald & champagne gold) */}
-          <div
-            className="absolute -left-[8%] top-[2%] h-[58%] w-[46%] rounded-full blur-3xl"
-            style={{
-              background:
-                'radial-gradient(circle, rgba(190, 18, 60, 0.22) 0%, rgba(159, 18, 57, 0.08) 46%, rgba(0, 0, 0, 0) 74%)',
-            }}
-          />
-          <div
-            className="absolute -right-[8%] bottom-[4%] h-[58%] w-[46%] rounded-full blur-3xl"
-            style={{
-              background:
-                'radial-gradient(circle, rgba(5, 150, 105, 0.20) 0%, rgba(4, 120, 87, 0.07) 46%, rgba(0, 0, 0, 0) 74%)',
-            }}
-          />
-          <div
-            className="absolute left-[22%] -top-[10%] h-[42%] w-[56%] rounded-full blur-3xl"
-            style={{
-              background:
-                'radial-gradient(circle, rgba(251, 191, 36, 0.14) 0%, rgba(245, 158, 11, 0.04) 52%, rgba(0, 0, 0, 0) 78%)',
-            }}
-          />
-
-          {/* Twinkling Christmas Starfield (gold, snow-white, ruby & pine emerald stars) */}
-          {CHRISTMAS_STARS.map((star, idx) =>
-            star.isFourPoint ? (
-              <span
-                key={`xstar-${idx}`}
-                className="absolute leading-none animate-christmas-star"
-                style={{
-                  left: `${star.xPct.toFixed(2)}%`,
-                  top: `${star.yPct.toFixed(2)}%`,
-                  fontSize: `${star.size}px`,
-                  color: star.color,
-                  textShadow: `0 0 10px ${star.glow}, 0 0 18px ${star.glow}`,
-                  animationDuration: `${star.durationSec.toFixed(2)}s`,
-                  animationDelay: `${star.delaySec.toFixed(2)}s`,
-                }}
-              >
-                ✦
-              </span>
-            ) : (
-              <span
-                key={`xstar-${idx}`}
-                className="absolute rounded-full animate-christmas-star"
-                style={{
-                  left: `${star.xPct.toFixed(2)}%`,
-                  top: `${star.yPct.toFixed(2)}%`,
-                  width: `${star.size.toFixed(1)}px`,
-                  height: `${star.size.toFixed(1)}px`,
-                  backgroundColor: star.color,
-                  boxShadow: `0 0 8px ${star.glow}, 0 0 14px ${star.glow}`,
-                  animationDuration: `${star.durationSec.toFixed(2)}s`,
-                  animationDelay: `${star.delaySec.toFixed(2)}s`,
-                }}
-              />
-            )
-          )}
+          <StaticChristmasStarfield />
         </div>
       )}
 
@@ -1007,19 +1013,18 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                   if (element) photoCardElementsRef.current.set(photo.id, element);
                   else photoCardElementsRef.current.delete(photo.id);
                 }}
-                className="absolute cursor-pointer group"
+                className="absolute left-0 top-0 cursor-pointer group"
                 style={{
-                  left: `${screenX.toFixed(1)}px`,
-                  top: `${screenY.toFixed(1)}px`,
                   zIndex,
-                  transform: `translate3d(-50%, -50%, 0) rotateY(${activeYaw.toFixed(
+                  transform: `translate3d(${screenX.toFixed(1)}px, ${screenY.toFixed(1)}px, 0) translate(-50%, -50%) rotateY(${activeYaw.toFixed(
                     1
                   )}deg) rotateZ(${finalTilt.toFixed(2)}deg) scale(${finalScale.toFixed(3)})`,
                   opacity: Number(opacity.toFixed(3)),
-                  // Keep orbital movement crisp & immediate (no laggy CSS transition fighting live 3D orbit!)
+                  // Keep orbital movement 100% GPU compositor-only (zero left/top layout thrashing!)
                   transition: 'none',
                   pointerEvents: photosReady && isInteractive && !isSelectedPhotoOpen ? 'auto' : 'none',
                   transformStyle: 'preserve-3d',
+                  contain: 'layout style',
                   willChange: 'transform, opacity',
                 }}
               >

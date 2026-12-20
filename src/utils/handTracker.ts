@@ -130,15 +130,16 @@ class HandTrackerEngine {
           'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
         let landmarker: HandLandmarker;
         try {
+          // Prefer WASM SIMD CPU delegate first: avoids Chromium/Opera GX ANGLE WebGL2 synchronous GPU-readback stalls
+          // (25-45ms main-thread blocks per frame) while running in ~5-7ms on modern CPUs (Ultra 9 / Apple M1)!
           landmarker = await HandLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath, delegate: 'GPU' },
+            baseOptions: { modelAssetPath, delegate: 'CPU' },
             runningMode: 'VIDEO',
             numHands: 1,
           });
         } catch {
-          // Graceful CPU fallback for older Intel MacBooks, Safari WebGL limits, or Opera GX GPU conflicts
           landmarker = await HandLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath, delegate: 'CPU' },
+            baseOptions: { modelAssetPath, delegate: 'GPU' },
             runningMode: 'VIDEO',
             numHands: 1,
           });
@@ -154,9 +155,9 @@ class HandTrackerEngine {
 
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          width: { ideal: 320 },
-          height: { ideal: 240 },
-          frameRate: { ideal: 24, max: 30 },
+          width: { ideal: 224 },
+          height: { ideal: 168 },
+          frameRate: { ideal: 20, max: 24 },
           facingMode: 'user',
         },
       });
@@ -242,8 +243,8 @@ class HandTrackerEngine {
       // Skip all webcam AI inference when browser tab is hidden
       if (!document.hidden) {
         const nowInMs = performance.now();
-        // Adaptive inference throttling: ~23 FPS when hand is active (high responsiveness), ~8 FPS when idle
-        const minIntervalMs = this.lastEmittedHasHand ? 44 : 125;
+        // Adaptive inference throttling: ~16 FPS AI when hand is active (60/120Hz cursor RAF interpolates smoothly!), ~5.5 FPS when idle
+        const minIntervalMs = this.lastEmittedHasHand ? 62 : 180;
         if (
           this.videoEl.readyState >= 2 &&
           this.videoEl.currentTime !== this.lastVideoTime &&

@@ -44,7 +44,6 @@ const StarryNightScene: React.FC<{
     <path
       d="M141.5 85.5 C133 87 127.5 95 129.5 103.5 C131.3 111 138.8 115.5 146.5 113.5 C140.2 117.5 131.5 116 126.5 109.5 C121.5 103 122.5 93.2 129 88 C132.8 85 137.4 84.3 141.5 85.5 Z"
       fill={`url(#goldBright-${uid})`}
-      filter={`url(#softGlow-${uid})`}
     />
 
     {/* Ornate 4-point gold foil stars & fine stardust */}
@@ -240,16 +239,6 @@ const EnvelopeDefs: React.FC<{ uid: string; style: SecretGiftStyle }> = ({ uid, 
       <stop offset="55%" stopColor="#F59E0B" stopOpacity="0.16" />
       <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
     </radialGradient>
-    <filter id={`softGlow-${uid}`} x="-35%" y="-35%" width="170%" height="170%">
-      <feGaussianBlur stdDeviation="1.4" result="blur" />
-      <feMerge>
-        <feMergeNode in="blur" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
-    <filter id={`flapShadow-${uid}`} x="-10%" y="-10%" width="120%" height="145%">
-      <feDropShadow dx="0" dy="4" stdDeviation="3.5" floodColor="#000000" floodOpacity="0.65" />
-    </filter>
     <clipPath id={`bodyClip-${uid}`}>
       <rect x="0" y="0" width="180" height="226" rx="10" />
     </clipPath>
@@ -333,7 +322,12 @@ export const StarryChristmasEnvelope: React.FC<EnvelopeProps> = React.memo(
                 <StarryNightScene uid={uid} isSpecial={isSpecial} />
 
                 {/* Scalloped Pointed Top Envelope Flap */}
-                <g filter={`url(#flapShadow-${uid})`}>
+                <g>
+                  <path
+                    d="M0 0 H180 V14 C173 36, 134 49, 90 65 C46 49, 7 36, 0 14 Z"
+                    fill="rgba(0,0,0,0.42)"
+                    transform="translate(0, 4)"
+                  />
                   <path
                     d="M0 0 H180 V14 C173 36, 134 49, 90 65 C46 49, 7 36, 0 14 Z"
                     fill={`url(#flap-${uid})`}
@@ -533,7 +527,12 @@ export const UnboxingEnvelopeFlapSvg: React.FC<{ style: SecretGiftStyle; isSpeci
   return (
     <svg viewBox="0 0 180 74" className="block h-full w-full overflow-visible" xmlns="http://www.w3.org/2000/svg">
       <EnvelopeDefs uid={uid} style={style} />
-      <g filter={`url(#flapShadow-${uid})`}>
+      <g>
+        <path
+          d="M0 0 H180 V14 C173 36, 134 49, 90 65 C46 49, 7 36, 0 14 Z"
+          fill="rgba(0,0,0,0.42)"
+          transform="translate(0, 4)"
+        />
         <path
           d="M0 0 H180 V14 C173 36, 134 49, 90 65 C46 49, 7 36, 0 14 Z"
           fill={`url(#flap-${uid})`}
