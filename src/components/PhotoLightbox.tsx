@@ -994,12 +994,17 @@ export const PhotoLightbox: React.FC<Props> = ({
         paddingTop: hasCinemaSubtitle ? '76px' : hasCinemaTitle ? '56px' : undefined,
       }}
     >
-      {/* Smooth cinematic smoked backdrop */}
+      {/* Smooth cinematic smoked backdrop (pure GPU opacity radial scrim — zero expensive full-screen backdrop-blur over live 3D canvas!) */}
       <div
         ref={backdropRef}
         onClick={handleClose}
-        className="absolute inset-0 bg-[#03050a]/78 backdrop-blur-md pointer-events-auto"
-        style={{ opacity: 0, willChange: 'opacity' }}
+        className="absolute inset-0 pointer-events-auto"
+        style={{
+          opacity: 0,
+          willChange: 'opacity',
+          background:
+            'radial-gradient(circle at 50% 48%, rgba(6, 10, 22, 0.78) 0%, rgba(2, 4, 11, 0.90) 100%)',
+        }}
       />
 
       {/* CINEMA TITLE SEQUENCE: Blooms center-screen like a film title, then glides smoothly above the card! */}
@@ -1303,7 +1308,7 @@ export const PhotoLightbox: React.FC<Props> = ({
         {/* FRONT FACE — Luxury Smoked-Glass & Champagne Gold Polaroid (rises/swoops as a real physical card!) */}
         <div
           ref={frontFaceRef}
-          className="absolute inset-0 z-20 flex flex-col overflow-hidden rounded-[24px] border border-amber-200/45 bg-gradient-to-b from-[#1a1d2a]/94 via-[#10121b]/97 to-[#090b10]/99 p-3.5 pb-4 backdrop-blur-xl shadow-[0_36px_110px_rgba(0,0,0,0.9),0_0_64px_rgba(251,191,36,0.24)] ring-1 ring-inset ring-white/10"
+          className="absolute inset-0 z-20 flex flex-col overflow-hidden rounded-[24px] border border-amber-200/45 bg-gradient-to-b from-[#1a1d2a] via-[#10121b] to-[#090b10] p-3.5 pb-4 shadow-[0_32px_90px_rgba(0,0,0,0.88),0_0_56px_rgba(251,191,36,0.22)] ring-1 ring-inset ring-white/10"
           style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', willChange: 'transform, opacity' }}
         >
           {/* Top champagne gold light hairline */}
@@ -1327,7 +1332,8 @@ export const PhotoLightbox: React.FC<Props> = ({
               src={currentSlide.url}
               alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-35 select-none"
+              decoding="async"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-md opacity-30 select-none"
               draggable={false}
             />
 
@@ -1335,7 +1341,8 @@ export const PhotoLightbox: React.FC<Props> = ({
             <img
               src={currentSlide.url}
               alt={currentSlide.title || currentSlide.author || `Foto ${activeIndex + 1}`}
-              className="relative z-10 h-full w-full object-contain select-none drop-shadow-[0_8px_24px_rgba(0,0,0,0.55)]"
+              decoding="async"
+              className="relative z-10 h-full w-full object-contain select-none"
               draggable={false}
             />
 
@@ -1405,7 +1412,7 @@ export const PhotoLightbox: React.FC<Props> = ({
               onClick={handleClose}
               aria-label="Chiudi foto"
               disabled={!isPresented || isClosing}
-              className="absolute right-3 top-3 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-amber-200/50 bg-black/55 text-amber-100 shadow-lg backdrop-blur-md transition-all duration-200 hover:scale-105 hover:border-amber-200 hover:bg-amber-200 hover:text-slate-950 disabled:pointer-events-none"
+              className="absolute right-3 top-3 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-amber-200/50 bg-black/75 text-amber-100 shadow-lg transition-all duration-200 hover:scale-105 hover:border-amber-200 hover:bg-amber-200 hover:text-slate-950 disabled:pointer-events-none"
               style={{ opacity: 0 }}
             >
               <span aria-hidden="true" className="text-xl leading-none font-light">×</span>
@@ -1492,17 +1499,19 @@ export const PhotoLightbox: React.FC<Props> = ({
               <img
                 src={outgoingSlide.slide.url}
                 alt=""
-                className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-2xl opacity-35 select-none"
+                decoding="async"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-md opacity-30 select-none"
                 draggable={false}
               />
               <img
                 src={outgoingSlide.slide.url}
                 alt=""
-                className="relative z-10 h-full w-full object-contain select-none drop-shadow-[0_8px_24px_rgba(0,0,0,0.55)]"
+                decoding="async"
+                className="relative z-10 h-full w-full object-contain select-none"
                 draggable={false}
               />
               {isMultiPhoto && (
-                <div className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-1.5 rounded-full border border-amber-200/45 bg-black/60 px-2.5 py-1 text-[11px] font-medium tracking-wider text-amber-100 shadow-lg backdrop-blur-md">
+                <div className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-1.5 rounded-full border border-amber-200/45 bg-black/75 px-2.5 py-1 text-[11px] font-medium tracking-wider text-amber-100 shadow-lg">
                   <span className="text-[9px] text-amber-300">✦</span>
                   <span>
                     {outgoingSlide.slideIndex + 1} / {slides.length}
