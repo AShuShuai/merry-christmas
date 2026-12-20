@@ -2068,8 +2068,8 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
       }
 
       const currentTimeMs = performance.now();
-      // Smooth 40 FPS cap: prevents 120Hz/144Hz monitors from burning 3x CPU!
-      if (lastRenderMsRef.current && currentTimeMs - lastRenderMsRef.current < 24) {
+      // Smooth 60 FPS pacing (avoids 30fps judder on 60Hz and uneven frames on 144Hz/165Hz monitors!)
+      if (lastRenderMsRef.current && currentTimeMs - lastRenderMsRef.current < 14) {
         animFrameRef.current = requestAnimationFrame(render);
         return;
       }
@@ -2135,11 +2135,12 @@ export const ChristmasTreeCanvas = React.memo(forwardRef<CanvasHandle, Props>(
               ? 'complete'
               : 'playing';
         const sub = introFrame.subtitle;
+        // Only update React when subtitle id or visible opacity actually changes (eliminates 60fps root re-renders!)
         const subKey = sub
-          ? `${sub.id}:${sub.opacity.toFixed(2)}:${sub.progress.toFixed(2)}`
+          ? `${sub.id}:${Math.round(sub.opacity * 25)}`
           : 'none';
-        const uiKey = `${uiMode}:${introFrame.uiAlpha.toFixed(2)}:${introFrame.letterboxRatio.toFixed(
-          3
+        const uiKey = `${uiMode}:${Math.round(introFrame.uiAlpha * 25)}:${Math.round(
+          introFrame.letterboxRatio * 60
         )}:${introFrame.actIndex}:${subKey}`;
         if (lastIntroUISentRef.current !== uiKey) {
           lastIntroUISentRef.current = uiKey;

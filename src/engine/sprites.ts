@@ -4,7 +4,7 @@ export function makeSprite(rgb: ColorRGB, size: number = 64): HTMLCanvasElement 
   const cv = document.createElement('canvas');
   cv.width = size;
   cv.height = size;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   if (!g) return cv;
 
   const half = size / 2;
@@ -23,7 +23,7 @@ export function makeStarlightSprite(size: number = 64): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = size;
   cv.height = size;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   if (!g) return cv;
 
   const half = size / 2;
@@ -43,7 +43,7 @@ export function makeDiamondStarSprite(size: number = 64): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = size;
   cv.height = size;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   if (!g) return cv;
 
   const half = size / 2;
@@ -90,7 +90,7 @@ export function makeGoldenDiamondSprite(size: number = 64): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = size;
   cv.height = size;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   if (!g) return cv;
 
   const half = size / 2;
@@ -140,7 +140,7 @@ export function makeBokehEmberSprite(rgb: ColorRGB, size: number = 64): HTMLCanv
   const cv = document.createElement('canvas');
   cv.width = size;
   cv.height = size;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   if (!g) return cv;
 
   const half = size / 2;
@@ -163,7 +163,7 @@ export function makeSunburstRaysSprite(size: number = 256): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = size;
   cv.height = size;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   if (!g) return cv;
 
   const half = size / 2;
@@ -197,7 +197,7 @@ export function makeSnowflakeSprite(size: number = 48): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = size;
   cv.height = size;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   if (!g) return cv;
 
   const half = size / 2;
@@ -223,7 +223,7 @@ export function makeFluffySnowClumpSprite(size: number = 56): HTMLCanvasElement 
   const cv = document.createElement('canvas');
   cv.width = size;
   cv.height = size;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   if (!g) return cv;
 
   const half = size / 2;
@@ -256,7 +256,7 @@ export function makeCrystalSnowflakeSprite(size: number = 56): HTMLCanvasElement
   const cv = document.createElement('canvas');
   cv.width = size;
   cv.height = size;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   if (!g) return cv;
 
   const half = size / 2;
@@ -322,7 +322,7 @@ export function makeSnowBokehSprite(size: number = 96): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = size;
   cv.height = size;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d', { willReadFrequently: true });
   if (!g) return cv;
 
   const half = size / 2;

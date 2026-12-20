@@ -532,7 +532,7 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Lazy-Mount MediaPipe Hand Tracking & Controls ONLY after entering the 3D Intro! */}
+      {/* Lazy-Mount MediaPipe Hand Tracking ONLY after the 24.8s 3D Intro finishes so the film runs at locked 60fps with ZERO WebGL2/GPU contention! */}
       {openingStage === 'intro' && (
         <div
           aria-hidden={!isUiInteractive}
@@ -541,9 +541,11 @@ export const App: React.FC = () => {
             visibility: isUiInteractive ? 'visible' : 'hidden',
           }}
         >
-          <HandTrackingWebcam
-            onGesture={handleGestureUpdate}
-          />
+          {introUI.mode === 'complete' && (
+            <HandTrackingWebcam
+              onGesture={handleGestureUpdate}
+            />
+          )}
 
           {/* Floating Controls Overlay */}
           <ControlsPanel
