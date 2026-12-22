@@ -46,7 +46,6 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
   const envelopeBodyRef = useRef<HTMLDivElement | null>(null);
   const flapRef = useRef<HTMLDivElement | null>(null);
   const sealRef = useRef<HTMLImageElement | null>(null);
-  const innerGlowRef = useRef<HTMLDivElement | null>(null);
   const blackSheetRef = useRef<HTMLDivElement | null>(null);
   const sheetInnerFrameRef = useRef<HTMLDivElement | null>(null);
   const haloRef = useRef<HTMLDivElement | null>(null);
@@ -96,16 +95,7 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
         flapRef.current.style.transform = `translateZ(${zShift.toFixed(2)}px) rotateX(${rotX.toFixed(2)}deg)`;
       }
 
-      // 3. WARM GOLDEN LIGHT SPILL FROM INSIDE THE OPENED ENVELOPE (240ms -> 1350ms)
-      if (innerGlowRef.current) {
-        const gT = clamp01((elapsed - 240) / 1110);
-        const gAlpha = Math.sin(gT * Math.PI) * 0.92;
-        const gScale = 0.75 + 0.55 * easeOutCubic(gT);
-        innerGlowRef.current.style.opacity = gAlpha.toFixed(3);
-        innerGlowRef.current.style.transform = `translate3d(0, ${(-24 * gT).toFixed(1)}px, -2px) scale(${gScale.toFixed(3)})`;
-      }
-
-      // 4. ENVELOPE SHELL (360ms -> 1480ms): glides gently downward & tilts away like a hand sliding
+      // 3. ENVELOPE SHELL (360ms -> 1480ms): glides gently downward & tilts away like a hand sliding
       //    the envelope off the black letter sheet — ZERO collisions, ZERO awkward jump-overs!
       if (envelopeBodyRef.current) {
         const eT = clamp01((elapsed - 360) / 1120);
@@ -251,12 +241,12 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
           }`}
           style={{ transformStyle: 'preserve-3d' }}
         >
-          {/* Warm candlelit halo behind envelope */}
+          {/* Warm candlelit halo strictly BEHIND the entire 3D envelope (Z = -48px -> never slices through the tilted black sheet!) */}
           <div
             ref={haloRef}
             aria-hidden="true"
             className="pointer-events-none absolute -inset-6 rounded-[32px] bg-amber-500/15 blur-2xl"
-            style={{ opacity: 0.8 }}
+            style={{ opacity: 0.8, transform: 'translateZ(-48px)' }}
           />
 
           {/* Pure-Black Luxury Sheet (sits inside the envelope at Z=0, emerges in ONE unbroken fluid cinema push into 100% black!) */}
@@ -290,20 +280,7 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
               }}
             />
 
-            {/* 2. Subtle Golden Warm Light Spill emerging inside the envelope mouth as the flap opens */}
-            <div
-              ref={innerGlowRef}
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-[8%] top-[2%] h-[42%] rounded-full"
-              style={{
-                opacity: 0,
-                background:
-                  'radial-gradient(ellipse at 50% 60%, rgba(253, 224, 138, 0.55) 0%, rgba(251, 191, 36, 0.18) 45%, rgba(0, 0, 0, 0) 75%)',
-                transform: 'translate3d(0, 0, -2px)',
-              }}
-            />
-
-            {/* 3. Photorealistic Front Envelope Pocket (sits in front of resting sheet at Z = +4px) */}
+            {/* 2. Photorealistic Front Envelope Pocket (sits in front of resting sheet at Z = +4px) */}
             <div
               className="pointer-events-none absolute inset-0 overflow-hidden rounded-[14px]"
               style={{ transform: 'translateZ(4px)' }}
