@@ -3,7 +3,7 @@
  * Requires 0 external audio files and works offline seamlessly.
  */
 
-const INTRO_BGM_URL = '/audio/my-secret.mp3';
+const INTRO_BGM_URL = '/audio/my-secret.m4a';
 const BGM_URL = '/audio/christmas-bgm.m4a';
 /** Gentle default user volume (0..1) — both tracks are loudness-matched at -25.2 dB mean! */
 const DEFAULT_USER_VOLUME = 0.34;
@@ -17,9 +17,21 @@ class ChimeAudioEngine {
   private loopTimer: number | null = null;
   private introBgmAudio: HTMLAudioElement | null = null;
   private introBgmFadeRaf: number | null = null;
+  private introBgmBlobUrl: string | null = null;
+  private introBgmBlobFetching: boolean = false;
+  private introBgmActive: boolean = false;
+  private introBgmLastTime: number = -1;
+  private introBgmStallTicks: number = 0;
+  private introBgmWatchdogId: number | null = null;
+  private introBgmRecovering: boolean = false;
   private bgmAudio: HTMLAudioElement | null = null;
   private bgmEnabled: boolean = false;
   private bgmFadeRaf: number | null = null;
+  private bgmLastTime: number = -1;
+  private bgmStallTicks: number = 0;
+  private bgmWatchdogId: number | null = null;
+  private bgmRecovering: boolean = false;
+  private visibilityHookBound: boolean = false;
   private userVolume: number = DEFAULT_USER_VOLUME;
   private isMuted: boolean = false;
   private volumeListeners: Set<VolumeListener> = new Set();
@@ -276,13 +288,194 @@ class ChimeAudioEngine {
     });
   }
 
+  private bindVisibilityHook() {
+    if (this.visibilityHookBound || typeof document === 'undefined') return;
+    this.visibilityHookBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      if (this.introBgmActive && this.introBgmAudio && !this.introBgmRecovering) {
+        if (this.introBgmAudio.ended) {
+          this.introBgmAudio.currentTime = 0;
+          void this.introBgmAudio.play().catch(() => this.recoverIntroBgm(0));
+        } else if (this.introBgmAudio.paused) {
+          void this.introBgmAudio.play().catch(() => this.recoverIntroBgm(this.introBgmAudio?.currentTime || 0));
+        }
+      }
+      if (this.bgmEnabled && !this.isMuted && this.bgmAudio && !this.bgmRecovering) {
+        if (this.bgmAudio.ended) {
+          this.bgmAudio.currentTime = 0;
+          void this.bgmAudio.play().catch(() => this.recoverBgm(0));
+        } else if (this.bgmAudio.paused) {
+          void this.bgmAudio.play().catch(() => this.recoverBgm(this.bgmAudio?.currentTime || 0));
+        }
+      }
+    });
+  }
+
+  /**
+   * Downloads the 4.78 MB intro song ("My Secret") ONCE into an in-memory Blob URL.
+   * Eliminates HTTP 206 Range requests, CDN timeouts, and Chromium MultiBuffer cache
+   * evictions that otherwise cause mid-song freezes after 3-4 loops!
+   */
+  private fetchIntroBgmBlob() {
+    if (typeof window === 'undefined' || this.introBgmBlobUrl || this.introBgmBlobFetching) return;
+    this.introBgmBlobFetching = true;
+    fetch(INTRO_BGM_URL, { cache: 'force-cache' })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!blob) return;
+        const blobUrl = URL.createObjectURL(blob);
+        this.introBgmBlobUrl = blobUrl;
+        // If playback hasn't started yet, swap immediately to RAM Blob before the user clicks
+        if (this.introBgmAudio && !this.introBgmActive && this.introBgmAudio.paused) {
+          this.introBgmAudio.src = blobUrl;
+          this.introBgmAudio.load();
+        }
+      })
+      .catch(() => {
+        // Network error fallback: keep direct URL streaming
+      })
+      .finally(() => {
+        this.introBgmBlobFetching = false;
+      });
+  }
+
+  private stopIntroWatchdog() {
+    if (this.introBgmWatchdogId !== null) {
+      window.clearInterval(this.introBgmWatchdogId);
+      this.introBgmWatchdogId = null;
+    }
+    this.introBgmStallTicks = 0;
+  }
+
+  private startIntroWatchdog() {
+    this.stopIntroWatchdog();
+    this.introBgmLastTime = this.introBgmAudio?.currentTime ?? 0;
+    this.introBgmStallTicks = 0;
+    this.introBgmWatchdogId = window.setInterval(() => {
+      if (!this.introBgmActive || !this.introBgmAudio || this.introBgmRecovering) return;
+      const audio = this.introBgmAudio;
+
+      if (audio.ended) {
+        if (this.introBgmBlobUrl && audio.src !== this.introBgmBlobUrl) {
+          this.recoverIntroBgm(0);
+          return;
+        }
+        audio.currentTime = 0;
+        audio.volume = this.getEffectiveIntroTarget();
+        this.introBgmLastTime = 0;
+        this.introBgmStallTicks = 0;
+        void audio.play().catch(() => this.recoverIntroBgm(0));
+        return;
+      }
+
+      if (audio.paused) {
+        this.introBgmStallTicks += 1;
+        void audio.play().catch(() => {});
+        if (this.introBgmStallTicks >= 2) {
+          this.recoverIntroBgm(audio.currentTime || 0);
+        }
+        return;
+      }
+
+      const nowTime = audio.currentTime;
+      if (Math.abs(nowTime - this.introBgmLastTime) < 0.05) {
+        this.introBgmStallTicks += 1;
+        if (this.introBgmStallTicks >= 2) {
+          this.recoverIntroBgm(nowTime);
+        }
+      } else {
+        this.introBgmLastTime = nowTime;
+        this.introBgmStallTicks = 0;
+      }
+    }, 1500);
+  }
+
+  private recoverIntroBgm(resumeAtSec: number) {
+    const audio = this.introBgmAudio;
+    if (!audio || !this.introBgmActive || this.introBgmRecovering) return;
+    this.introBgmRecovering = true;
+    this.introBgmStallTicks = 0;
+
+    const dur = audio.duration;
+    const targetSec =
+      Number.isFinite(resumeAtSec) && resumeAtSec > 0.25 && (!Number.isFinite(dur) || resumeAtSec < dur - 1.5)
+        ? resumeAtSec
+        : 0;
+
+    const desiredSrc = this.introBgmBlobUrl ?? INTRO_BGM_URL;
+    let finished = false;
+
+    const finishRecovery = () => {
+      if (finished) return;
+      finished = true;
+      audio.removeEventListener('canplay', finishRecovery);
+      audio.removeEventListener('loadedmetadata', onMetadata);
+      window.clearTimeout(fallbackTimer);
+
+      if (!this.introBgmActive) {
+        this.introBgmRecovering = false;
+        return;
+      }
+      try {
+        if (targetSec > 0 && Math.abs(audio.currentTime - targetSec) > 0.4) {
+          audio.currentTime = targetSec;
+        }
+      } catch {
+        // ignore seek before ready
+      }
+      audio.volume = this.getEffectiveIntroTarget();
+      this.introBgmLastTime = audio.currentTime;
+      this.introBgmRecovering = false;
+      void audio.play().catch(() => {});
+    };
+
+    const onMetadata = () => {
+      if (targetSec > 0) {
+        try {
+          audio.currentTime = targetSec;
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    const fallbackTimer = window.setTimeout(finishRecovery, 2500);
+    audio.addEventListener('loadedmetadata', onMetadata, { once: true });
+    audio.addEventListener('canplay', finishRecovery, { once: true });
+    audio.src = desiredSrc;
+    audio.load();
+  }
+
   private ensureIntroBgm(): HTMLAudioElement | null {
     if (typeof window === 'undefined') return null;
+    this.bindVisibilityHook();
     if (!this.introBgmAudio) {
-      const audio = new Audio(INTRO_BGM_URL);
-      audio.loop = true;
+      const audio = new Audio(this.introBgmBlobUrl ?? INTRO_BGM_URL);
+      // Clean manual loop on 'ended' avoids Chromium's FFmpegDemuxer internal loop stalls
+      audio.loop = false;
       audio.preload = 'auto';
       audio.volume = 0;
+
+      audio.addEventListener('ended', () => {
+        if (!this.introBgmActive) return;
+        // Seamlessly upgrade to in-memory Blob URL after first playthrough if ready
+        if (this.introBgmBlobUrl && audio.src !== this.introBgmBlobUrl) {
+          this.recoverIntroBgm(0);
+          return;
+        }
+        audio.currentTime = 0;
+        audio.volume = this.getEffectiveIntroTarget();
+        this.introBgmLastTime = 0;
+        this.introBgmStallTicks = 0;
+        void audio.play().catch(() => this.recoverIntroBgm(0));
+      });
+
+      audio.addEventListener('error', () => {
+        if (!this.introBgmActive) return;
+        this.recoverIntroBgm(audio.currentTime || 0);
+      });
+
       this.introBgmAudio = audio;
     }
     return this.introBgmAudio;
@@ -330,6 +523,7 @@ class ChimeAudioEngine {
   public preloadIntroBgm() {
     try {
       const audio = this.ensureIntroBgm();
+      this.fetchIntroBgmBlob();
       if (audio && audio.readyState === 0) {
         audio.load();
       }
@@ -420,7 +614,12 @@ class ChimeAudioEngine {
     try {
       const audio = this.ensureIntroBgm();
       if (!audio) return;
+      this.introBgmActive = true;
+      this.fetchIntroBgmBlob();
       if (audio.paused) {
+        if (this.introBgmBlobUrl && audio.src !== this.introBgmBlobUrl) {
+          audio.src = this.introBgmBlobUrl;
+        }
         audio.currentTime = 0;
         audio.volume = 0;
         const p = audio.play();
@@ -431,6 +630,7 @@ class ChimeAudioEngine {
         }
       }
       this.fadeIntroBgmVolume(this.getEffectiveIntroTarget(), fadeMs, false);
+      this.startIntroWatchdog();
     } catch {
       // ignore
     }
@@ -441,6 +641,8 @@ class ChimeAudioEngine {
    */
   public stopIntroBgm(fadeMs: number = 850) {
     try {
+      this.introBgmActive = false;
+      this.stopIntroWatchdog();
       if (!this.introBgmAudio) return;
       this.fadeIntroBgmVolume(0, fadeMs, true);
     } catch {
@@ -456,13 +658,132 @@ class ChimeAudioEngine {
     return this.introBgmAudio ? this.introBgmAudio.currentTime : 0;
   }
 
+  private stopBgmWatchdog() {
+    if (this.bgmWatchdogId !== null) {
+      window.clearInterval(this.bgmWatchdogId);
+      this.bgmWatchdogId = null;
+    }
+    this.bgmStallTicks = 0;
+  }
+
+  private startBgmWatchdog() {
+    this.stopBgmWatchdog();
+    this.bgmLastTime = this.bgmAudio?.currentTime ?? 0;
+    this.bgmStallTicks = 0;
+    this.bgmWatchdogId = window.setInterval(() => {
+      if (!this.bgmEnabled || this.isMuted || !this.bgmAudio || this.bgmRecovering) return;
+      const audio = this.bgmAudio;
+
+      if (audio.ended) {
+        audio.currentTime = 0;
+        audio.volume = this.getEffectiveMainTarget();
+        this.bgmLastTime = 0;
+        this.bgmStallTicks = 0;
+        void audio.play().catch(() => this.recoverBgm(0));
+        return;
+      }
+
+      if (audio.paused) {
+        this.bgmStallTicks += 1;
+        void audio.play().catch(() => {});
+        if (this.bgmStallTicks >= 2) {
+          this.recoverBgm(audio.currentTime || 0);
+        }
+        return;
+      }
+
+      const nowTime = audio.currentTime;
+      if (Math.abs(nowTime - this.bgmLastTime) < 0.05) {
+        this.bgmStallTicks += 1;
+        if (this.bgmStallTicks >= 2) {
+          this.recoverBgm(nowTime);
+        }
+      } else {
+        this.bgmLastTime = nowTime;
+        this.bgmStallTicks = 0;
+      }
+    }, 2000);
+  }
+
+  private recoverBgm(resumeAtSec: number) {
+    const audio = this.bgmAudio;
+    if (!audio || !this.bgmEnabled || this.bgmRecovering) return;
+    this.bgmRecovering = true;
+    this.bgmStallTicks = 0;
+
+    const dur = audio.duration;
+    const targetSec =
+      Number.isFinite(resumeAtSec) && resumeAtSec > 0.5 && (!Number.isFinite(dur) || resumeAtSec < dur - 2)
+        ? resumeAtSec
+        : 0;
+
+    let finished = false;
+    const finishRecovery = () => {
+      if (finished) return;
+      finished = true;
+      audio.removeEventListener('canplay', finishRecovery);
+      audio.removeEventListener('loadedmetadata', onMetadata);
+      window.clearTimeout(fallbackTimer);
+
+      if (!this.bgmEnabled) {
+        this.bgmRecovering = false;
+        return;
+      }
+      try {
+        if (targetSec > 0 && Math.abs(audio.currentTime - targetSec) > 0.5) {
+          audio.currentTime = targetSec;
+        }
+      } catch {
+        // ignore
+      }
+      audio.volume = this.getEffectiveMainTarget();
+      this.bgmLastTime = audio.currentTime;
+      this.bgmRecovering = false;
+      if (!this.isMuted) {
+        void audio.play().catch(() => {});
+      }
+    };
+
+    const onMetadata = () => {
+      if (targetSec > 0) {
+        try {
+          audio.currentTime = targetSec;
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    const fallbackTimer = window.setTimeout(finishRecovery, 3000);
+    audio.addEventListener('loadedmetadata', onMetadata, { once: true });
+    audio.addEventListener('canplay', finishRecovery, { once: true });
+    audio.src = BGM_URL;
+    audio.load();
+  }
+
   private ensureBgm(): HTMLAudioElement | null {
     if (typeof window === 'undefined') return null;
+    this.bindVisibilityHook();
     if (!this.bgmAudio) {
       const audio = new Audio(BGM_URL);
-      audio.loop = true;
+      audio.loop = false;
       audio.preload = 'auto';
       audio.volume = 0;
+
+      audio.addEventListener('ended', () => {
+        if (!this.bgmEnabled) return;
+        audio.currentTime = 0;
+        audio.volume = this.getEffectiveMainTarget();
+        this.bgmLastTime = 0;
+        this.bgmStallTicks = 0;
+        void audio.play().catch(() => this.recoverBgm(0));
+      });
+
+      audio.addEventListener('error', () => {
+        if (!this.bgmEnabled || this.isMuted) return;
+        this.recoverBgm(audio.currentTime || 0);
+      });
+
       this.bgmAudio = audio;
     }
     return this.bgmAudio;
@@ -510,7 +831,7 @@ class ChimeAudioEngine {
   }
 
   /**
-   * Silently preloads the Christmas soundtrack MP3 so it starts at 0ms when "Inizia" is clicked.
+   * Silently preloads the Christmas soundtrack so it starts at 0ms when "Inizia" is clicked.
    */
   public preloadBgm() {
     try {
@@ -542,6 +863,7 @@ class ChimeAudioEngine {
         }
       }
       this.fadeBgmVolume(this.getEffectiveMainTarget(), fadeMs, false);
+      this.startBgmWatchdog();
     } catch {
       // ignore
     }
@@ -574,7 +896,9 @@ class ChimeAudioEngine {
           }
         }
         this.fadeBgmVolume(this.getEffectiveMainTarget(), fadeMs, false);
+        this.startBgmWatchdog();
       } else {
+        this.stopBgmWatchdog();
         this.fadeBgmVolume(0, fadeMs, true);
       }
       this.notifyVolumeListeners();

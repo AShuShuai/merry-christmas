@@ -1,5 +1,5 @@
 export interface SyncedLyricLine {
-  /** Exact start timestamp in seconds matched to public/audio/my-secret.mp3 */
+  /** Exact start timestamp in seconds matched to public/audio/my-secret.m4a */
   timeSec: number;
   /** Original Chinese lyric line */
   zh: string;
@@ -11,7 +11,7 @@ export interface SyncedLyricLine {
 
 /**
  * Timestamp-accurate lyrics for G.E.M. 邓紫棋 — 《我的秘密》
- * Calibrated directly against public/audio/my-secret.mp3 (4:10 studio track).
+ * Calibrated directly against public/audio/my-secret.m4a (4:12 fast-start AAC studio track).
  */
 export const MY_SECRET_LYRICS: SyncedLyricLine[] = [
   {
