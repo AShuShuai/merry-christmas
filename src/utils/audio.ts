@@ -4,11 +4,11 @@
  */
 
 const INTRO_BGM_URL = '/audio/my-secret.mp3';
-const BGM_URL = '/audio/christmas-bgm.mp3';
-/** Gentle default user volume (0..1) — slightly softer out of the box */
+const BGM_URL = '/audio/christmas-bgm.m4a';
+/** Gentle default user volume (0..1) — both tracks are loudness-matched at -25.2 dB mean! */
 const DEFAULT_USER_VOLUME = 0.34;
-const INTRO_GAIN_MULTIPLIER = 0.96;
-const MAIN_BGM_GAIN_MULTIPLIER = 1.18;
+const INTRO_GAIN_MULTIPLIER = 1.0;
+const MAIN_BGM_GAIN_MULTIPLIER = 1.0;
 
 type VolumeListener = (state: { volume: number; muted: boolean }) => void;
 
