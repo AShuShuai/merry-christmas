@@ -306,14 +306,14 @@ export const ChristmasQuizGate = React.memo<Props>(({
           <div className="relative z-10 flex flex-col items-center">
             <div className="mb-3 flex items-center gap-2 text-amber-200/80">
               <span className="h-[1px] w-8 bg-gradient-to-r from-transparent to-amber-200/60" />
-              <Sparkles size={15} className="animate-spin-slow text-amber-300" />
+              <Heart size={14} className="animate-pulse fill-amber-300/80 text-amber-200" />
               <span
                 className="text-[11px] uppercase tracking-[0.32em]"
                 style={{ fontFamily: '"Cinzel", Georgia, serif' }}
               >
                 Per Chiara · Natale 2026
               </span>
-              <Sparkles size={15} className="animate-spin-slow text-amber-300" />
+              <Heart size={14} className="animate-pulse fill-amber-300/80 text-amber-200" />
               <span className="h-[1px] w-8 bg-gradient-to-l from-transparent to-amber-200/60" />
             </div>
 
