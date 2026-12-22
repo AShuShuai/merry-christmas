@@ -177,10 +177,11 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
                 Per Chiara
               </span>
               <span
-                className="mt-1 text-[8.5px] sm:text-[10px] uppercase tracking-[0.32em] text-amber-100/92"
+                className="mt-1 text-[9.5px] sm:text-[11px] font-semibold uppercase tracking-[0.3em] text-amber-100"
                 style={{
                   fontFamily: '"Cinzel", Georgia, serif',
-                  textShadow: '0 2px 8px rgba(0, 0, 0, 0.95)',
+                  color: '#fef3c7',
+                  textShadow: '0 2px 8px rgba(0, 0, 0, 0.98), 0 0 14px rgba(251, 191, 36, 0.5)',
                 }}
               >
                 Con tutto il mio amore
