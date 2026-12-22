@@ -55,7 +55,6 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
   const sealWrapRef = useRef<HTMLDivElement | null>(null);
   const sealRef = useRef<HTMLImageElement | null>(null);
   const blackSheetRef = useRef<HTMLDivElement | null>(null);
-  const sheetDecorRef = useRef<HTMLDivElement | null>(null);
   const haloRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -158,28 +157,19 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
         const gentleLiftScale = 0.93 + 0.12 * easeOutCubic(clamp01(p / 0.46));
         const sheetScale = gentleLiftScale + (targetFullScale - gentleLiftScale) * zoomProgress;
 
-        // Subtle tactile charcoal-velvet card sheen that melts cleanly into pure #000000 as it zooms in
-        const cardSurfaceFade = 1 - easeInOutCubic(clamp01((p - 0.38) / 0.34));
+        // Pure black #000000 card surface with clean gold outer border that fades before reaching screen edges
         const borderFade = 1 - easeInOutCubic(clamp01((p - 0.48) / 0.32));
         const radiusPx = 10 * (1 - easeInOutQuint(clamp01((p - 0.42) / 0.42)));
 
         // Lift z-index above the fading envelope only once the sheet has cleared the V-pocket (p > 0.48)
         blackSheetRef.current.style.zIndex = p > 0.48 ? '35' : '20';
         blackSheetRef.current.style.transform = `translate3d(0, ${sheetY.toFixed(2)}px, 0) scale(${sheetScale.toFixed(4)})`;
-        blackSheetRef.current.style.background =
-          cardSurfaceFade > 0.01
-            ? `linear-gradient(180deg, rgba(24, 22, 30, ${cardSurfaceFade.toFixed(3)}) 0%, rgba(9, 9, 13, ${cardSurfaceFade.toFixed(3)}) 55%, #000000 100%), #000000`
-            : '#000000';
         blackSheetRef.current.style.borderColor = `rgba(253, 224, 138, ${(0.62 * borderFade).toFixed(3)})`;
         blackSheetRef.current.style.borderRadius = `${radiusPx.toFixed(2)}px`;
         blackSheetRef.current.style.boxShadow =
           borderFade > 0.02
             ? `0 18px 48px rgba(0, 0, 0, ${(0.88 * borderFade).toFixed(3)}), 0 0 22px rgba(251, 191, 36, ${(0.18 * borderFade).toFixed(3)})`
             : 'none';
-
-        if (sheetDecorRef.current) {
-          sheetDecorRef.current.style.opacity = borderFade.toFixed(3);
-        }
       }
 
       if (tTotal < 1) {
@@ -296,29 +286,17 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
             }}
           />
 
-          {/* LAYER 2 (z=20): Pure-Black Luxury Sheet VISIBLY TUCKED INSIDE the crimson V-pocket! */}
+          {/* LAYER 2 (z=20): Pure-Black Sheet (#000000 inside, clean gold outer border only!) */}
           <div
             ref={blackSheetRef}
-            className="pointer-events-none absolute left-[5.5%] right-[5.5%] top-[6%] bottom-[8%] rounded-[10px] border border-amber-200/60"
+            className="pointer-events-none absolute left-[5.5%] right-[5.5%] top-[6%] bottom-[8%] rounded-[10px] border border-amber-200/60 bg-[#000000]"
             style={{
               zIndex: 20,
-              background:
-                'linear-gradient(180deg, rgba(24, 22, 30, 1) 0%, rgba(9, 9, 13, 1) 55%, #000000 100%)',
               transform: 'translate3d(0, 16px, 0) scale(0.93)',
               boxShadow: '0 14px 36px rgba(0, 0, 0, 0.85), 0 0 18px rgba(251, 191, 36, 0.16)',
               willChange: 'transform',
             }}
-          >
-            {/* Delicate inner gold hairline frame + tiny top star emblem so Chiara clearly sees the black card tucked inside the V! */}
-            <div ref={sheetDecorRef} className="pointer-events-none absolute inset-0">
-              <div className="absolute inset-2.5 rounded-md border border-amber-200/28" />
-              <div className="absolute inset-x-0 top-5 flex items-center justify-center gap-2 text-amber-200/75">
-                <span className="h-[1px] w-10 bg-gradient-to-r from-transparent to-amber-200/55" />
-                <span className="text-[11px] leading-none">✦</span>
-                <span className="h-[1px] w-10 bg-gradient-to-l from-transparent to-amber-200/55" />
-              </div>
-            </div>
-          </div>
+          />
 
           {/* LAYER 3 (z=30): Photorealistic Front Envelope Pocket cut in an authentic V-shape (ALWAYS in front of the tucked black sheet!) */}
           <div
@@ -406,12 +384,17 @@ export const ChristmasOpeningLetter = React.memo<Props>(({ isOpening, onOpen }) 
             />
           </svg>
 
-          {/* LAYER 3c (z=32): Subtle golden hairline framing the outer envelope */}
+          {/* LAYER 3c (z=32): Subtle golden hairline framing left/right/bottom outer pocket edges (clipped to V so NO top horizontal line crosses the rising sheet!) */}
           <div
             ref={envBorderRef}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-[14px] border border-amber-200/35"
-            style={{ zIndex: 32, willChange: 'transform, opacity' }}
+            className="pointer-events-none absolute inset-0 rounded-[14px] border border-t-0 border-amber-200/35"
+            style={{
+              zIndex: 32,
+              clipPath: 'url(#christmasLetterVPocketClip)',
+              WebkitClipPath: 'url(#christmasLetterVPocketClip)',
+              willChange: 'transform, opacity',
+            }}
           />
 
           {/* LAYER 4 (z=40 closed -> swaps to z=12 behind sheet at exact 90° open!): Starry Top Flap */}
