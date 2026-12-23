@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { MemoryPhoto, HandGestureState, PhotoTransitionOrigin } from '../types';
 import { getSecretGiftStyle } from '../config/giftStyles';
 import { StarryChristmasEnvelope } from './StarryChristmasEnvelope';
+import { getPreloadedPhotoSrc } from '../utils/photoPreloader';
 
 const TAU = Math.PI * 2;
 
@@ -1033,7 +1034,7 @@ export const FloatingPhotosOverlay: React.FC<Props> = React.memo(({
                   isOpened={isOpened}
                   isSpecial={isSpecialPacket}
                   isHovered={isHoveredByHand}
-                  photoUrl={photo.url}
+                  photoUrl={getPreloadedPhotoSrc(photo.url)}
                   slideCount={slideCount}
                 />
               </div>

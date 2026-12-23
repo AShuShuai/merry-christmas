@@ -18,6 +18,7 @@ import {
 import { DEFAULT_SETTINGS } from './config/themes';
 import { DEFAULT_PHOTOS } from './config/defaultPhotos';
 import { chimeAudio } from './utils/audio';
+import { startGentlePhotoPreload } from './utils/photoPreloader';
 
 const SETTINGS_STORAGE_KEY = 'christmas_tree_settings_v10';
 const serializePhotoSig = (p: MemoryPhoto) => {
@@ -370,6 +371,13 @@ export const App: React.FC = () => {
       };
     });
   }, []);
+
+  // Gently preload all 31 memory photos into RAM during the 24.8s 3D cinematic intro
+  // so opening any gift packet renders instantaneously with ZERO black flash even on hotspot/slow Wi-Fi!
+  useEffect(() => {
+    if (openingStage !== 'intro') return;
+    return startGentlePhotoPreload(settings.photos, { initialDelayMs: 900 });
+  }, [openingStage, settings.photos]);
 
   // Sync to localStorage (with current curated photos signature)
   useEffect(() => {

@@ -2,6 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MemoryPhoto, MemoryPhotoSlide, PhotoTransitionOrigin } from '../types';
 import { getSecretGiftStyle } from '../config/giftStyles';
 import {
+  getPreloadedPhotoSrc,
+  isPhotoPreloaded,
+  preloadPhotosImmediately,
+} from '../utils/photoPreloader';
+import {
   OpenedEnvelopeBackSvg,
   OpenedEnvelopeFrontPocketSvg,
   UnboxingEnvelopeFlapSvg,
@@ -184,6 +189,10 @@ export const PhotoLightbox: React.FC<Props> = ({
   );
   const [isPresented, setIsPresented] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
+  const [loadedUrls, setLoadedUrls] = useState<Record<string, boolean>>({});
+  const handleSlideImageLoaded = useCallback((url: string) => {
+    setLoadedUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+  }, []);
 
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -226,10 +235,7 @@ export const PhotoLightbox: React.FC<Props> = ({
     setActiveIndex(0);
     setSlideAnimKey(0);
     setOutgoingSlide(null);
-    slides.forEach((slide) => {
-      const img = new window.Image();
-      img.src = slide.url;
-    });
+    preloadPhotosImmediately(slides.map((s) => s.url));
     return () => {
       if (outgoingTimerRef.current !== null) {
         window.clearTimeout(outgoingTimerRef.current);
@@ -1239,7 +1245,7 @@ export const PhotoLightbox: React.FC<Props> = ({
             style={{ transform: 'rotate(-2.2deg)' }}
           >
             <img
-              src={photo.url}
+              src={getPreloadedPhotoSrc(photo.url)}
               alt=""
               className="h-full w-full rounded-[3px] object-cover object-top"
               draggable={false}
@@ -1326,25 +1332,50 @@ export const PhotoLightbox: React.FC<Props> = ({
           />
 
           {/* Crisp Polaroid Photo Viewport (full-frame object-contain + color-matched ambient blur!) */}
-          <div className="relative flex-1 w-full overflow-hidden rounded-[15px] border border-amber-100/20 bg-black/95 shadow-inner flex items-center justify-center">
-            {/* Soft ambient edge fill so vertical photos never look boxed by harsh black bars */}
-            <img
-              src={currentSlide.url}
-              alt=""
-              aria-hidden="true"
-              decoding="async"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-md opacity-30 select-none"
-              draggable={false}
-            />
+          <div className="relative flex-1 w-full overflow-hidden rounded-[15px] border border-amber-100/20 bg-[#0c0e16] shadow-inner flex items-center justify-center">
+            {(() => {
+              const currentSrc = getPreloadedPhotoSrc(currentSlide.url);
+              const isReady = isPhotoPreloaded(currentSlide.url) || Boolean(loadedUrls[currentSlide.url]);
+              return (
+                <>
+                  {/* Soft warm champagne shimmer ONLY if network is still fetching (never a harsh black box!) */}
+                  {!isReady && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 z-0 animate-pulse"
+                      style={{
+                        background:
+                          'radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.16) 0%, rgba(16, 20, 34, 0.92) 70%)',
+                      }}
+                    />
+                  )}
 
-            {/* Main full-frame Polaroid image (moves with the whole physical card — zero inner clipping!) */}
-            <img
-              src={currentSlide.url}
-              alt={currentSlide.title || currentSlide.author || `Foto ${activeIndex + 1}`}
-              decoding="async"
-              className="relative z-10 h-full w-full object-contain select-none"
-              draggable={false}
-            />
+                  {/* Soft ambient edge fill so vertical photos never look boxed by harsh black bars */}
+                  <img
+                    src={currentSrc}
+                    alt=""
+                    aria-hidden="true"
+                    decoding="async"
+                    className={`pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-md select-none transition-opacity duration-200 ${
+                      isReady ? 'opacity-30' : 'opacity-0'
+                    }`}
+                    draggable={false}
+                  />
+
+                  {/* Main full-frame Polaroid image (moves with the whole physical card — zero inner clipping!) */}
+                  <img
+                    src={currentSrc}
+                    alt={currentSlide.title || currentSlide.author || `Foto ${activeIndex + 1}`}
+                    decoding={isPhotoPreloaded(currentSlide.url) ? 'sync' : 'async'}
+                    onLoad={() => handleSlideImageLoaded(currentSlide.url)}
+                    className={`relative z-10 h-full w-full object-contain select-none transition-opacity duration-200 ${
+                      isReady ? 'opacity-100' : 'opacity-0'
+                    }`}
+                    draggable={false}
+                  />
+                </>
+              );
+            })()}
 
             {/* Brief golden glass shimmer gliding across the newly surfaced Polaroid */}
             {slideAnimKey > 0 && (
@@ -1495,16 +1526,16 @@ export const PhotoLightbox: React.FC<Props> = ({
             <span className="pointer-events-none absolute left-3 top-2.5 text-[10px] text-amber-200/55">✦</span>
             <span className="pointer-events-none absolute right-3 bottom-2.5 text-[10px] text-amber-200/45">✦</span>
 
-            <div className="relative flex-1 w-full overflow-hidden rounded-[15px] border border-amber-100/20 bg-black/95 shadow-inner flex items-center justify-center">
+            <div className="relative flex-1 w-full overflow-hidden rounded-[15px] border border-amber-100/20 bg-[#0c0e16] shadow-inner flex items-center justify-center">
               <img
-                src={outgoingSlide.slide.url}
+                src={getPreloadedPhotoSrc(outgoingSlide.slide.url)}
                 alt=""
                 decoding="async"
                 className="pointer-events-none absolute inset-0 h-full w-full object-cover scale-110 blur-md opacity-30 select-none"
                 draggable={false}
               />
               <img
-                src={outgoingSlide.slide.url}
+                src={getPreloadedPhotoSrc(outgoingSlide.slide.url)}
                 alt=""
                 decoding="async"
                 className="relative z-10 h-full w-full object-contain select-none"
