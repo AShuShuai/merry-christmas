@@ -2,6 +2,14 @@ import { FilesetResolver, HandLandmarker, HandLandmarkerResult } from '@mediapip
 import { HandGestureState } from '../types';
 
 export type GestureCallback = (state: HandGestureState) => void;
+export type CameraStatus =
+  | 'idle'
+  | 'starting'
+  | 'ready'
+  | 'permission_denied'
+  | 'no_camera'
+  | 'error';
+export type StatusCallback = (status: CameraStatus, detail?: string) => void;
 
 type InitResult = 'ready' | 'cancelled' | 'failed';
 type HandLandmark = { x: number; y: number; z?: number };
@@ -42,6 +50,8 @@ function fingerExtension(
 
 class HandTrackerEngine {
   private handLandmarker: HandLandmarker | null = null;
+  private landmarkerDelegate: 'GPU' | 'CPU' = 'GPU';
+  private isSwitchingToCpu: boolean = false;
   private isRunning: boolean = false;
   private animFrameId: number | null = null;
   private lastVideoTime: number = -1;
@@ -53,6 +63,7 @@ class HandTrackerEngine {
   private canvasEl: HTMLCanvasElement | null = null;
   private canvasCtx: CanvasRenderingContext2D | null = null;
   private onGestureCallback: GestureCallback | null = null;
+  private onStatusCallback: StatusCallback | null = null;
 
   private lastHandX: number | null = null;
   private lastHandY: number | null = null;
@@ -79,10 +90,13 @@ class HandTrackerEngine {
   public init(
     video: HTMLVideoElement,
     canvas: HTMLCanvasElement,
-    onGesture: GestureCallback
+    onGesture: GestureCallback,
+    onStatus?: StatusCallback
   ): Promise<boolean> {
     if (this.isRunning) {
       this.onGestureCallback = onGesture;
+      this.onStatusCallback = onStatus ?? this.onStatusCallback;
+      this.onStatusCallback?.('ready');
       return Promise.resolve(true);
     }
 
@@ -91,13 +105,15 @@ class HandTrackerEngine {
         if (result === 'failed') return false;
         if (result === 'ready' && this.isRunning) {
           this.onGestureCallback = onGesture;
+          this.onStatusCallback = onStatus ?? this.onStatusCallback;
+          this.onStatusCallback?.('ready');
           return true;
         }
-        return this.init(video, canvas, onGesture);
+        return this.init(video, canvas, onGesture, onStatus);
       });
     }
 
-    const initialization = this.initialize(video, canvas, onGesture);
+    const initialization = this.initialize(video, canvas, onGesture, onStatus);
     const queuedInitialization = initialization.then((result) => {
       if (this.initPromise === queuedInitialization) this.initPromise = null;
       return result;
@@ -107,70 +123,117 @@ class HandTrackerEngine {
     return queuedInitialization.then((result) => result === 'ready');
   }
 
+  private async createLandmarker(preferDelegate: 'GPU' | 'CPU'): Promise<HandLandmarker> {
+    const vision = await FilesetResolver.forVisionTasks(
+      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm'
+    );
+    const modelAssetPath =
+      'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+    if (preferDelegate === 'GPU') {
+      try {
+        const landmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath, delegate: 'GPU' },
+          runningMode: 'VIDEO',
+          numHands: 1,
+        });
+        this.landmarkerDelegate = 'GPU';
+        return landmarker;
+      } catch {
+        // Automatic CPU fallback for restricted WebGL / Safari GPU environments
+      }
+    }
+
+    const cpuLandmarker = await HandLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath, delegate: 'CPU' },
+      runningMode: 'VIDEO',
+      numHands: 1,
+    });
+    this.landmarkerDelegate = 'CPU';
+    return cpuLandmarker;
+  }
+
+  private async requestCameraStream(): Promise<MediaStream> {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      throw Object.assign(new Error('Camera API non disponibile (serve HTTPS)'), {
+        name: 'NotSupportedError',
+      });
+    }
+
+    // Attempt 1: Lightweight 320x240 front camera without strict frameRate caps
+    // (avoids OverconstrainedError on macOS FaceTime HD / Continuity Cameras!)
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 320 },
+          height: { ideal: 240 },
+          facingMode: 'user',
+        },
+        audio: false,
+      });
+    } catch (firstErr) {
+      const errName = firstErr instanceof DOMException ? firstErr.name : '';
+      // If user explicitly denied permission or no camera exists, don't prompt twice
+      if (
+        errName === 'NotAllowedError' ||
+        errName === 'PermissionDeniedError' ||
+        errName === 'NotFoundError' ||
+        errName === 'DevicesNotFoundError'
+      ) {
+        throw firstErr;
+      }
+      // Attempt 2: Plain universal fallback for any macOS / Continuity / external webcam
+      return await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false,
+      });
+    }
+  }
+
   private async initialize(
     video: HTMLVideoElement,
     canvas: HTMLCanvasElement,
-    onGesture: GestureCallback
+    onGesture: GestureCallback,
+    onStatus?: StatusCallback
   ): Promise<InitResult> {
     const generation = ++this.generation;
     this.videoEl = video;
     this.canvasEl = canvas;
     this.canvasCtx = canvas.getContext('2d');
     this.onGestureCallback = onGesture;
+    this.onStatusCallback = onStatus ?? null;
     this.lastVideoTime = -1;
     this.lastInferenceTime = 0;
     this.lastEmittedHasHand = false;
+    this.onStatusCallback?.('starting');
 
     try {
-      if (!this.handLandmarker) {
-        const vision = await FilesetResolver.forVisionTasks(
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm'
-        );
-        const modelAssetPath =
-          'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
-        let landmarker: HandLandmarker;
-        try {
-          // GPU delegate gives crisp, instantaneous hand landmark detection; automatic CPU fallback for restricted WebGL devices
-          landmarker = await HandLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath, delegate: 'GPU' },
-            runningMode: 'VIDEO',
-            numHands: 1,
-          });
-        } catch {
-          landmarker = await HandLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath, delegate: 'CPU' },
-            runningMode: 'VIDEO',
-            numHands: 1,
-          });
-        }
-
-        if (generation !== this.generation) {
-          landmarker.close();
-          return 'cancelled';
-        }
-
-        this.handLandmarker = landmarker;
-      }
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: 320 },
-          height: { ideal: 240 },
-          frameRate: { ideal: 24, max: 30 },
-          facingMode: 'user',
-        },
-      });
+      // 1. Open camera stream FIRST (crucial on macOS/Safari so user gesture stays fresh
+      //    and live camera preview appears immediately while MediaPipe WASM loads!)
+      const stream = await this.requestCameraStream();
 
       if (generation !== this.generation) {
         stream.getTracks().forEach((track) => track.stop());
         return 'cancelled';
       }
 
+      video.muted = true;
+      video.playsInline = true;
+      video.setAttribute('playsinline', 'true');
       video.srcObject = stream;
+
       await new Promise<void>((resolve) => {
-        const playVideo = () => {
-          video.play().then(() => resolve()).catch(() => resolve());
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timeoutId);
+          resolve();
         };
+        const playVideo = () => {
+          video.play().then(finish).catch(finish);
+        };
+        const timeoutId = window.setTimeout(finish, 3000);
         if (video.readyState >= 1) playVideo();
         else video.onloadedmetadata = playVideo;
       });
@@ -181,12 +244,34 @@ class HandTrackerEngine {
         return 'cancelled';
       }
 
+      // 2. Load MediaPipe HandLandmarker (GPU primary, automatic CPU fallback)
+      if (!this.handLandmarker) {
+        const landmarker = await this.createLandmarker('GPU');
+
+        if (generation !== this.generation) {
+          landmarker.close();
+          return 'cancelled';
+        }
+
+        this.handLandmarker = landmarker;
+      }
+
       this.isRunning = true;
+      this.onStatusCallback?.('ready');
       this.startLoop();
       return 'ready';
     } catch (err) {
       if (generation !== this.generation) return 'cancelled';
       console.error('HandTracker init error:', err);
+      const errName = err instanceof DOMException || err instanceof Error ? err.name : '';
+      const errMsg = err instanceof Error ? err.message : '';
+      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+        this.onStatusCallback?.('permission_denied', errMsg);
+      } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+        this.onStatusCallback?.('no_camera', errMsg);
+      } else {
+        this.onStatusCallback?.('error', errMsg);
+      }
       this.stop();
       return 'failed';
     }
@@ -237,7 +322,7 @@ class HandTrackerEngine {
 
   private startLoop() {
     const loop = () => {
-      if (!this.isRunning || !this.videoEl || !this.handLandmarker) return;
+      if (!this.isRunning || !this.videoEl) return;
 
       // Skip all webcam AI inference when browser tab is hidden
       if (!document.hidden) {
@@ -245,17 +330,52 @@ class HandTrackerEngine {
         // Adaptive inference throttling: ~22 FPS when hand is active (instant pinch & open-palm response!), ~8 FPS when idle
         const minIntervalMs = this.lastEmittedHasHand ? 45 : 130;
         if (
+          !this.isSwitchingToCpu &&
+          this.handLandmarker &&
           this.videoEl.readyState >= 2 &&
+          this.videoEl.videoWidth > 0 &&
+          this.videoEl.videoHeight > 0 &&
           this.videoEl.currentTime !== this.lastVideoTime &&
           nowInMs - this.lastInferenceTime >= minIntervalMs
         ) {
           this.lastVideoTime = this.videoEl.currentTime;
           this.lastInferenceTime = nowInMs;
-          const results: HandLandmarkerResult = this.handLandmarker.detectForVideo(
-            this.videoEl,
-            nowInMs
-          );
-          this.processResults(results);
+          try {
+            const results: HandLandmarkerResult = this.handLandmarker.detectForVideo(
+              this.videoEl,
+              nowInMs
+            );
+            this.processResults(results);
+          } catch (inferErr) {
+            // Safari WebGL2 GPU delegate can occasionally fail at first detectForVideo() frame:
+            // transparently rebuild on CPU delegate instead of killing the tracking loop!
+            if (this.landmarkerDelegate === 'GPU' && !this.isSwitchingToCpu) {
+              console.warn('MediaPipe GPU inference failed, falling back to CPU:', inferErr);
+              this.isSwitchingToCpu = true;
+              const gen = this.generation;
+              const prev = this.handLandmarker;
+              this.handLandmarker = null;
+              try {
+                prev?.close();
+              } catch {
+                // ignore
+              }
+              void this.createLandmarker('CPU')
+                .then((cpuLm) => {
+                  if (gen !== this.generation) {
+                    cpuLm.close();
+                    return;
+                  }
+                  this.handLandmarker = cpuLm;
+                })
+                .catch((cpuErr) => {
+                  console.error('MediaPipe CPU fallback failed:', cpuErr);
+                })
+                .finally(() => {
+                  this.isSwitchingToCpu = false;
+                });
+            }
+          }
         }
       }
 
