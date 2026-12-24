@@ -414,20 +414,6 @@ export const ChristmasVideoStage = React.memo<Props>(({
           )}
         </div>
 
-        {/* Discreet Bottom Skip Button while video is playing */}
-        {isVisible && !isEnded && (
-          <div className="fixed bottom-4 left-1/2 z-20 -translate-x-1/2">
-            <button
-              type="button"
-              onClick={handleLaunchAnimation}
-              className="group inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/55 px-4 py-1.5 text-[11px] uppercase tracking-[0.18em] text-amber-100/65 transition-all duration-200 hover:border-amber-200/50 hover:bg-amber-200/15 hover:text-amber-50 active:scale-95"
-            >
-              <span>Salta video</span>
-              <SkipForward size={12} className="text-amber-200/75 transition-transform duration-200 group-hover:translate-x-0.5" />
-            </button>
-          </div>
-        )}
-
         {/* Post-Video Bottom Action Bar (strictly BELOW the video, zero overlap with final frame!) */}
         {isVisible && isEnded && (
           <div className="mt-5 flex flex-wrap items-center justify-center gap-4">
@@ -459,6 +445,20 @@ export const ChristmasVideoStage = React.memo<Props>(({
           </div>
         )}
       </div>
+
+      {/* Discreet Bottom-Right Skip Button (outside animate-video-enter transform -> true viewport bottom-right!) */}
+      {isVisible && !isEnded && (
+        <div className="fixed bottom-5 right-6 z-30">
+          <button
+            type="button"
+            onClick={handleLaunchAnimation}
+            className="group inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/65 px-4 py-2 text-[11px] uppercase tracking-[0.18em] text-amber-100/70 shadow-lg transition-all duration-200 hover:border-amber-200/55 hover:bg-amber-200/15 hover:text-amber-50 active:scale-95"
+          >
+            <span>Salta video</span>
+            <SkipForward size={12} className="text-amber-200/80 transition-transform duration-200 group-hover:translate-x-0.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 });
