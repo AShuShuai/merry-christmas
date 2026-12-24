@@ -1,34 +1,29 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import Hls from 'hls.js';
-import { Snowflake, Play, RotateCcw, Volume2, VolumeX, ArrowRight } from 'lucide-react';
+import { Snowflake, Play, RotateCcw, Volume2, VolumeX, ArrowRight, Loader2 } from 'lucide-react';
 import { chimeAudio } from '../utils/audio';
+import {
+  CacheFirstHlsLoader,
+  HLS_PLAYLIST_URL,
+  startContinuousVideoPreload,
+} from '../utils/videoPreloader';
 
 interface Props {
-  /** When false, stays silently mounted to progressively warm HLS segments in browser cache per quiz step */
+  /** When false, stays silently mounted to continuously cache all 30 HLS segments on SSD from page load */
   isVisible: boolean;
-  /** Current quiz progress step (0..4): unlocks progressively more cached HLS segments per question */
+  /** Current quiz progress step (0..4) */
   quizStep: number;
   onProgressUpdate?: (pct: number, ready: boolean) => void;
   onStartAnimation: () => void;
 }
 
-const HLS_BASE_URL = '/video-chiara';
-const HLS_PLAYLIST_URL = `${HLS_BASE_URL}/playlist.m3u8`;
-
 /**
- * Progressive lossless HLS segment prefetching across Quiz Steps:
- * Each segment is ~10s (~11 MB) copied directly from the original 1616x1080 9.5 Mbps master
- * with ZERO re-encoding (100% original visual quality, seamless single timeline, zero gaps!).
- */
-const SEGMENTS_TO_WARM_BY_STEP = [1, 2, 3, 5, 7];
-
-function segmentUrl(index: number): string {
-  return `${HLS_BASE_URL}/seg_${String(index).padStart(3, '0')}.ts`;
-}
-
-/**
- * Persistent Cinema Video Stage using Lossless HLS Streaming (hls.js + native Apple Safari HLS).
- * Plays all 30 lossless segments as ONE seamless 4:53 timeline with zero compression loss and zero gaps.
+ * Persistent Cinema Video Stage using Lossless HLS Streaming + Persistent SSD Cache Storage.
+ *
+ * Begins downloading all 30 lossless segments sequentially right from when the website opens
+ * (1.6s after load, after the opening letter & intro song grab initial bandwidth), so even on
+ * slow public Wi-Fi (e.g. McDonald's / hotspot) the 5-minute video builds a huge head start
+ * while Chiara reads the letter, watches the opening titles, and answers the Quiz!
  */
 export const ChristmasVideoStage = React.memo<Props>(({
   isVisible,
@@ -39,23 +34,31 @@ export const ChristmasVideoStage = React.memo<Props>(({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const hlsLoadStartedRef = useRef<boolean>(false);
-  const fetchedUrlsRef = useRef<Set<string>>(new Set());
   const chunkPctRef = useRef<number>(0);
   const mediaPctRef = useRef<number>(0);
   const canPlayRef = useRef<boolean>(false);
+  const networkRetryTimerRef = useRef<number | null>(null);
 
   const [isEnded, setIsEnded] = useState(false);
   const [needsTapToPlay, setNeedsTapToPlay] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isLaunching, setIsLaunching] = useState(false);
 
   const emitProgress = useCallback(() => {
     const combined = Math.min(100, Math.max(chunkPctRef.current, mediaPctRef.current));
-    const isReady = canPlayRef.current && combined >= 70;
+    const isReady = canPlayRef.current && combined >= 20;
     onProgressUpdate?.(isReady ? 100 : combined, isReady);
   }, [onProgressUpdate]);
 
-  // 1. Initialize lossless HLS player once (hls.js for Chrome/Edge/Firefox, native HLS for Safari/iOS)
+  const startHlsLoadIfNeeded = useCallback(() => {
+    if (hlsRef.current && !hlsLoadStartedRef.current) {
+      hlsLoadStartedRef.current = true;
+      hlsRef.current.startLoad(0);
+    }
+  }, []);
+
+  // 1. Initialize lossless HLS player once with Cache-First SSD Loader
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -65,9 +68,13 @@ export const ChristmasVideoStage = React.memo<Props>(({
         enableWorker: true,
         autoStartLoad: false,
         lowLatencyMode: false,
-        maxBufferLength: 45,
-        maxMaxBufferLength: 90,
-        maxBufferSize: 140 * 1000 * 1000,
+        loader: CacheFirstHlsLoader,
+        maxBufferLength: 60,
+        maxMaxBufferLength: 180,
+        maxBufferSize: 220 * 1000 * 1000,
+        fragLoadingTimeOut: 30000,
+        fragLoadingMaxRetry: 6,
+        fragLoadingRetryDelay: 1200,
         startPosition: 0,
       });
       hlsRef.current = hls;
@@ -79,13 +86,23 @@ export const ChristmasVideoStage = React.memo<Props>(({
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (!data.fatal) return;
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          hls.startLoad();
+          if (networkRetryTimerRef.current !== null) {
+            window.clearTimeout(networkRetryTimerRef.current);
+          }
+          networkRetryTimerRef.current = window.setTimeout(() => {
+            networkRetryTimerRef.current = null;
+            hls.startLoad();
+          }, 1200);
         } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
           hls.recoverMediaError();
         }
       });
 
       return () => {
+        if (networkRetryTimerRef.current !== null) {
+          window.clearTimeout(networkRetryTimerRef.current);
+          networkRetryTimerRef.current = null;
+        }
         hls.destroy();
         hlsRef.current = null;
         hlsLoadStartedRef.current = false;
@@ -97,55 +114,30 @@ export const ChristmasVideoStage = React.memo<Props>(({
     }
   }, []);
 
-  // 2. Progressively warm playlist + first lossless segments into browser disk cache during Quiz
+  // 2. Continuously download ALL 30 lossless segments sequentially into persistent SSD Cache Storage
+  //    right from when the website opens (1.6s after mount so opening letter & intro song load first)!
   useEffect(() => {
-    const stepIdx = Math.min(SEGMENTS_TO_WARM_BY_STEP.length - 1, Math.max(0, quizStep));
-    const targetSegCount = SEGMENTS_TO_WARM_BY_STEP[stepIdx];
-    const controllers: AbortController[] = [];
-
-    const warmUrl = async (url: string) => {
-      if (fetchedUrlsRef.current.has(url)) return;
-      fetchedUrlsRef.current.add(url);
-      const ctrl = new AbortController();
-      controllers.push(ctrl);
-      try {
-        const res = await fetch(url, { cache: 'force-cache', signal: ctrl.signal });
-        if (!res.ok) return;
-        const reader = res.body?.getReader();
-        if (reader) {
-          while (true) {
-            const { done } = await reader.read();
-            if (done) break;
-          }
+    return startContinuousVideoPreload({
+      initialDelayMs: 1600,
+      onSegmentReady: (cachedCount, totalSegments, firstReady) => {
+        chunkPctRef.current = Math.min(100, Math.round((cachedCount / totalSegments) * 100));
+        // As soon as seg_000 is safely cached on SSD, silently pre-fill the MediaSource buffer!
+        if (firstReady) {
+          startHlsLoadIfNeeded();
         }
-        const totalExpected = SEGMENTS_TO_WARM_BY_STEP[SEGMENTS_TO_WARM_BY_STEP.length - 1] + 1;
-        chunkPctRef.current = Math.min(
-          96,
-          Math.round((fetchedUrlsRef.current.size / totalExpected) * 96),
-        );
         emitProgress();
-      } catch {
-        // Ignore abort / transient prefetch errors cleanly
-      }
-    };
+      },
+    });
+  }, [emitProgress, startHlsLoadIfNeeded]);
 
-    void warmUrl(HLS_PLAYLIST_URL);
-    for (let i = 0; i < targetSegCount; i++) {
-      void warmUrl(segmentUrl(i));
+  // Also ensure MediaSource load starts if user advances quickly or opens the Video stage directly
+  useEffect(() => {
+    if (quizStep >= 1 || isVisible) {
+      startHlsLoadIfNeeded();
     }
+  }, [quizStep, isVisible, startHlsLoadIfNeeded]);
 
-    // Start MediaSource buffer fill silently once Chiara reaches Q4 or enters the Video Stage
-    if ((quizStep >= 3 || isVisible) && hlsRef.current && !hlsLoadStartedRef.current) {
-      hlsLoadStartedRef.current = true;
-      hlsRef.current.startLoad(0);
-    }
-
-    return () => {
-      controllers.forEach((c) => c.abort());
-    };
-  }, [quizStep, isVisible, emitProgress]);
-
-  // 3. Track HTML5 <video> buffer & readiness events
+  // 3. Track HTML5 <video> buffer, readiness & slow-network buffering state
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -164,23 +156,44 @@ export const ChristmasVideoStage = React.memo<Props>(({
       emitProgress();
     };
 
+    const handleCanPlay = () => {
+      canPlayRef.current = true;
+      setIsBuffering(false);
+      updateMediaBuffer();
+    };
+
     const handleCanPlayThrough = () => {
       canPlayRef.current = true;
       mediaPctRef.current = 100;
+      setIsBuffering(false);
       emitProgress();
+    };
+
+    const handleWaiting = () => {
+      if (!v.paused && !v.ended) {
+        setIsBuffering(true);
+      }
+    };
+
+    const handlePlaying = () => {
+      setIsBuffering(false);
     };
 
     v.addEventListener('loadedmetadata', updateMediaBuffer);
     v.addEventListener('progress', updateMediaBuffer);
-    v.addEventListener('canplay', updateMediaBuffer);
+    v.addEventListener('canplay', handleCanPlay);
     v.addEventListener('canplaythrough', handleCanPlayThrough);
+    v.addEventListener('waiting', handleWaiting);
+    v.addEventListener('playing', handlePlaying);
     updateMediaBuffer();
 
     return () => {
       v.removeEventListener('loadedmetadata', updateMediaBuffer);
       v.removeEventListener('progress', updateMediaBuffer);
-      v.removeEventListener('canplay', updateMediaBuffer);
+      v.removeEventListener('canplay', handleCanPlay);
       v.removeEventListener('canplaythrough', handleCanPlayThrough);
+      v.removeEventListener('waiting', handleWaiting);
+      v.removeEventListener('playing', handlePlaying);
     };
   }, [emitProgress]);
 
@@ -335,15 +348,28 @@ export const ChristmasVideoStage = React.memo<Props>(({
             <video
               ref={videoRef}
               playsInline
-              preload={quizStep >= 2 || isVisible ? 'auto' : 'metadata'}
+              preload="auto"
               controls={isVisible && !isEnded && !needsTapToPlay}
-              onEnded={() => setIsEnded(true)}
+              onEnded={() => {
+                setIsBuffering(false);
+                setIsEnded(true);
+              }}
               className={
                 isVisible
                   ? 'block max-h-[72vh] max-w-[92vw] lg:max-w-[74vw] w-auto object-contain bg-black'
                   : 'h-px w-px'
               }
             />
+
+            {/* Subtle golden buffering indicator ONLY if slow Wi-Fi temporarily catches up to buffer */}
+            {isVisible && isBuffering && !needsTapToPlay && !isEnded && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
+                <div className="flex items-center gap-2.5 rounded-full border border-amber-200/40 bg-black/75 px-4 py-2 text-xs tracking-[0.18em] uppercase text-amber-100 shadow-[0_0_24px_rgba(251,191,36,0.22)]">
+                  <Loader2 size={14} className="animate-spin text-amber-300" />
+                  <span>Caricamento video…</span>
+                </div>
+              </div>
+            )}
 
             {/* Tap-to-play fallback overlay */}
             {isVisible && needsTapToPlay && !isEnded && (
